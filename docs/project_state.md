@@ -1,43 +1,20 @@
-# PyCJr — Project State (durable record) (v6)
+# pcjr-cassio-lab — Project State
 
-Repo-resident durable record. Not BDS-imported. BDS loads the `bds/`
-package; this file backs it.
+Scope: characterize the PCjr cassio interface as a measurement target,
+not as a data-storage medium.
 
-## Provenance
+Base infrastructure inherited from pcjr-ir-lab on 2026-09-28. See:
+- `facts.md` heading `cassio_migration` for the cherry-pick record
+- `docs/jr_tool_spec.md` — jr byte pipeline (in-repo spec)
+- `docs/jr_lint_v2_refactor_spec.md` — lint v2 design
+- `docs/PCjr_Technical_Reference_Nov83.pdf` — primary reference
 
-| Item | URL |
-|---|---|
-| PCjr BASIC manual | https://archive.org/details/pcjr-basic |
-| Tech Ref PDF (secondary) | https://www.minuszerodegrees.net/manuals/IBM/IBM%204860%20(PCjr)%20-%20Technical%20Reference.pdf |
+Not yet started:
+- Stage-0: IRPING2 transport regression
+- Cassette pinout verification against manual §2-39
+- Stage-1: relay clunk (audible)
+- Stage-2/3: Timer 2 tone on A03 / B02 (scope)
+- Stage-4: A02 wrap disproof (the lab's first real hypothesis)
 
-The digital-born `refs/deepseek_reference.txt` (479 entries) supersedes
-the PDF for lookups; the PDF is the provenance copy.
-
-## File inventory (pointer)
-
-See `README.md` and `MANIFEST.md`. Do not duplicate the table here.
-
-## Facts and sessions
-
-- Values: `facts.md` (append-only; updates use `supersedes:`).
-- Narrative: `sessions/YYYY-MM-DD_scope.md`.
-- Run history: `docs/test_log.md`.
-
-## Hardware state (pointer only)
-
-Stable hardware facts live in `facts.md` headings `hardware_map` and
-`nmi_chain_detail`. CH0 clock is empirical and owned by
-`facts.md#hardware_map`; do not restate values here.
-
-## Research log (pointer)
-
-Phase status, empirical clocks, and closed/open items live in
-`facts.md` heading `research_track_state`. Open items are owned by
-`bds/30_project/pycjr_project.md`.
-
-## Session hygiene
-
-Each session has one defined scope. Volatile readings — edge counts,
-max_delta, gap counts, iteration counts, pass results — live in
-`facts.md`, `docs/test_log.md`, and the session handoff, never here or
-in the skills. When a session scope is done, recommend a new session.
+Base assumptions live in pcjr-ir-lab `facts.md`. Do not restate values
+here; reference the heading.
