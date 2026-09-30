@@ -1077,3 +1077,30 @@ Spec wins. Skill correction pending. Do not use `+128-6` in new code.
 ## 2026-09-28 · cassio_toolchain_verified · empirical
 
 All four pcjr-tools verified against pcjr-cassio-lab at lab open: `grep_repo` (roots, ls, read, files, facts), `search_ref` (stats: 501 pages / 473 content / jsonl_covered=501), `bios_grep` (stats: 11511 lines), `jr` (build stage=1 → bin_hex `0E1F5506075DCB`, disasm clean, zero warnings, lint selection {entry, retf-count, epilogue, no-int21h, no-iret, no-speaker}, DATA block terminated by `-1`). Stage-1 bridge stub byte-exact round-trip via UASM → lint → ndisasm. First move of a cassio hardware session is IRPING2 (Rule 5); this fact records that the tool surface is proven before any cassette probe.
+## 2026-09-30 · relay_pb4_toggles · empirical
+
+Cartridge BASIC `OUT 97,v` drives the cassette motor relay audibly.
+
+| v (dec) | v (hex) | PB4 | direction | result |
+|---|---|---|---|---|
+| 4 | 04h | 0 | energize | upward click |
+| 20 | 14h | 1 | de-energize | downward click |
+
+Five alternating commands, five corresponding clicks. PB2=1 throughout;
+PB3 held at 0 throughout — PB3's effect on the relay is unverified.
+
+`OUT` confirmed present in Cartridge BASIC by execution.
+
+Cold-boot test: `OUT 97,20` at post-boot produced no click; `OUT 97,4`
+clicked. Implies BIOS leaves PB4=1 at boot. Matches §2-321.
+
+Click is relay coil actuation only; no cassette motor load connected.
+
+## 2026-09-30 · mc_port61_rmw_fail · open item
+
+A 57-byte Contract-A machine routine called from Cartridge BASIC — one
+that reads port 61h, modifies bits 3/4, and writes back — produced no
+relay click. Five BASIC `OUT` writes in the same session did produce
+clicks. Not investigated; root cause unknown.
+
+Blocks: machine-code relay control. Workaround: BASIC `OUT`.
