@@ -9,7 +9,7 @@ set -euo pipefail
 
 export DISPLAY=:0
 
-BASE_DIR="/home/k/Code/Helpful/PyCJr"
+BASE_DIR=$PCJR_REF_DIR/..
 
 # Newest handoff = the session file first added in the most recent
 # commit that created one. Date-shape filter excludes sessions/README.md.

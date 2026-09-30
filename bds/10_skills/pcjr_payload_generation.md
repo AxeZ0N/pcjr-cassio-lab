@@ -45,6 +45,9 @@ never hand-unzip a payload.
 - Body is markdown under the heading. Never edit old facts in the
   payload; supersede with `supersedes: <old_heading>` on its own line.
 - Never emit `facts.md` in the payload — only `facts.append.md`.
+- Density: one fact = one claim. No preamble, no narrative, no defensive qualifications,
+  no "worth noting." If a sentence doesn't add a durable claim, an open question,
+  or a next-move, cut it. Write for a reader who has the repo and the session file.
 
 ## sessions file rules
 
@@ -56,6 +59,8 @@ never hand-unzip a payload.
 - Open items and proposals stay proposals. Never lock a future spec
   into session notes unless the user says "lock it".
 - Reference anchors by name; full listing only for a new program.
+- Facts carry durable claims. Sessions carry narrative and next-moves. 
+  Never duplicate; reference facts by name.
 
 ### Ground truth section rules
 
