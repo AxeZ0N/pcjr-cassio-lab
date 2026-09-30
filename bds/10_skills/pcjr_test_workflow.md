@@ -2,9 +2,8 @@
 
 ## Activation
 
-Use for test/validate/verify/debug/regress of generated PCjr Cartridge
-BASIC or 8088 assembly, or any machine-code experiment needing a
-verification path.
+Use for test/validate/verify/debug/regress of a generated artifact -
+ PCjr Cartridge BASIC listing, 8088 assembly source, or machine routine.
 
 - Repo is source of truth; BDS library is a runtime cache. Git wins on
   drift.
