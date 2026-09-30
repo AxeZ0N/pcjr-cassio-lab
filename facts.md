@@ -1104,3 +1104,56 @@ relay click. Five BASIC `OUT` writes in the same session did produce
 clicks. Not investigated; root cause unknown.
 
 Blocks: machine-code relay control. Workaround: BASIC `OUT`.
+## 2026-09-30 · cassette_connector_pinout · manual-verified
+
+IBM PCjr Technical Reference page 2-41 (Cassette Connector Specifications).
+
+| Pin ↕▾ | Signal ↕▾ |
+|---|---|
+| −A01 | LOGIC GND |
+| A02 | CASS AUDIO IN |
+| A03 | MIKE AUDIO OUT |
+| A04 | MOTOR CONTROL |
+| B01 | KEY PLUG |
+| B02 | AUX DATA OUT |
+| B03 | MOTOR CONTROL SW |
+| B04 | SHIELD GND |
+⚙
+
+## 2026-09-30 · cassette_motor_circuit · manual-verified
+
+IBM PCjr Technical Reference pages 2-39, 2-41, B-14.
+
+PB3 ──► 74LS04 ──► SN75475 In ──┐
+PB4 ──► 74LS04 ──► SN75475 S  ──┴──► Relay coil ──► clamp diode ──► +5V
+│
+Relay contact ──► A04 / B03
+
+Relay coil energizes only when PB3=0 and PB4=0; either bit set alone
+disables the relay (2-32). PB4=1 also disables the internal beeper (2-32).
+
+A04 and B03 are the two relay contact terminals, brought out separately
+to the connector. The cassette deck completes the circuit; on a bare
+connector with no load across A04↔B03, the contact switches an open
+circuit.
+
+## 2026-09-30 · cassette_driver_part_conflict · conflict
+
+Prose page 2-39 names the cassette motor relay driver "7547". Schematic
+page 2-41 (Cassette-Motor Control Block Diagram) labels it "SN75475".
+Same circuit position, same function. Unresolved whether the prose is
+shorthand for the schematic part or names a different device.
+
+## 2026-09-30 · pb3_relay_gate · analysis
+
+H: PB3 independently opens the cassette motor relay with PB4 held at 0.
+
+Cartridge BASIC `OUT 97,v`, PB4 constant, PB3 flipped:
+
+| v (dec) | v (hex) | PB3 | PB4 | result |
+|---|---|---|---|---|
+| 4 | 04h | 0 | 0 | audible transition |
+| 12 | 0Ch | 1 | 0 | audible transition |
+
+Verdict: failed_to_disprove. Survived one disproof attempt; NOT empirical,
+NOT manual-verified.
