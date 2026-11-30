@@ -1,14 +1,17 @@
 import threading, time
 from contextlib import contextmanager
 from pycjr import PCjrEmulator
+import logging
 
-def pcjr_write(payload):
-    try:
-        emu = PCjrEmulator()
-        emu.connect()
-        emu.send_text(payload)
-    finally:
-        emu.close()
+import logging
+
+logging.basicConfig(
+        level=logging.DEBUG,
+        format="%(asctime)s - %(levelname)s - %(message)s",
+        datefmt="%Y-%m-%d %H:%M:%S",
+        )
+
+logger = logging.getLogger(__name__)
 
 
 class PinCapture:
@@ -70,6 +73,36 @@ def watch_pin(pin, glitch_us=40, idle_ms=5):
         pi.stop()
 
 
+def pcjr_write(payload):
+    logger.info("Starting write")
+    try:
+        emu = PCjrEmulator()
+        emu.connect()
+        emu.send_text(payload)
+    finally:
+        emu.close()
+
+
+def do_capture():
+    logger.info("Starting capture")
+    with watch_pin(2) as capture:
+        time.sleep(1)
+        pcjr_write('\nsave"T"\n')
+        capture.wait()
+
+    return capture.events
+
+
+def save_capture(data, filename=None):
+    if filename is None:
+        filename = "wave.txt.raw"
+    logger.info(f"Saving to: {filename}")
+    with open(filename, "w") as f:
+        for tick, level in data:
+            f.write(f"{tick},{level}\n")
+    logger.info(f"File written")
+
+
 if __name__ == "__main__":
     """Control center for cassio-lab"""
     parser = argparse.ArgumentParser()
@@ -77,14 +110,15 @@ if __name__ == "__main__":
                         help="Write text payload to PCjr")
     parser.add_argument("--save", action="store_true",
                         help="Execute dummy 'SAVE' command and capture waveform")
+    parser.add_argument("--file", type=str, default=None,
+                        help="Save to file named <file>")
     args = parser.parse_args()
 
-    print(args)
+    logger.debug(f"Args: {args}")
     if args.save:
-        print("save")
-        #pcjr_write("\nsave\"T\"\n")
+        events = do_capture()
+        save_capture(events, args.file)
     elif args.write:
-        print("write")
-        #pcjr_write(args.write)
+        pcjr_write(args.write)
     else:
-        print("Unknown arg!")
+        logger.info("Unknown command!")
