@@ -84,9 +84,9 @@ def pcjr_write(payload):
         emu.close()
 
 
-def do_capture():
+def do_capture(idle_ms=10, glitch_us=40):
     logger.info("Starting capture")
-    with watch_pin(CASS_O_PIN) as capture:
+    with watch_pin(CASS_O_PIN, idle_ms=idle_ms, glitch_us=glitch_us) as capture:
         time.sleep(1)
         pcjr_write('\nsave"T"\n')
         capture.wait()
