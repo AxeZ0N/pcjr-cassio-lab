@@ -38,7 +38,7 @@ class PinCapture:
 
         elif self._state == "recording":
             if is_timeout:
-				# Don't append the stop signal, no error implies clean exit
+                # Don't append the stop signal, no error implies clean exit
                 self._state = "done"
                 self._done.set()
             else:
@@ -49,13 +49,14 @@ class PinCapture:
             raise TimeoutError(
                     f"Capture timed out while {self._state} after " + 
                     f"{len(self.events)} events"
-                               )
+                    )
         if self._error:
             raise RuntimeError(self._error)
 
 
 @contextmanager
-def watch_pin(pin, glitch_us=40, idle_ms=5):
+def watch_pin(pin, idle_ms=10, glitch_us=40):
+    logger.debug(f"Pin: {pin}, Idle: {idle_ms}, Glitch: {glitch_us}")
     pi = pigpio.pi()
     if not pi.connected:
         raise RuntimeError("Run 'sudo pigpiod' first!")
@@ -93,10 +94,12 @@ def do_capture(idle_ms=10, glitch_us=40):
 
     return capture.events
 
+
 def calculate_offsets(data):
     t0 = data[0][0]
     offsets = [(pigpio.tickDiff(t0, tick), level) for tick, level in data]
     return offsets
+
 
 def save_capture(data, filename=None):
     if filename is None:
@@ -108,12 +111,45 @@ def save_capture(data, filename=None):
             f.write(f"{tick},{level}\n")
     logger.info(f"File written")
 
+def parse_to_bits(inpt=None, filename=None):
+    if filename is None:
+        filename = "bits.txt.raw"
+
+    if inpt is None:
+        raise RuntimeError("No inpt specified!")
+
+    logger.info(f"Parsing: {inpt} to: {filename}")
+
+    with open(inpt, "r") as f:
+        events = []
+        for line in f:
+            events.append(
+                    (
+                        tuple(
+                            map(
+                            int,
+                            line.strip().split(sep=",")
+                                )
+                              )
+                        )
+                    )
+
+    pulses = []
+    for i in range(1,len(events),2):
+        pt, pl = events[i-1]
+        nt, nl = events[i]
+        diff = pt-nt
+        pulses.append((diff, pl))
+
+    print(len(pulses))
 
 if __name__ == "__main__":
     """Control center for cassio-lab"""
     parser = argparse.ArgumentParser()
     parser.add_argument("--write", type=str, 
                         help="Write text payload to PCjr")
+
+    # Flargs for save command
     parser.add_argument("--save", action="store_true",
                         help="Execute dummy 'SAVE' command and capture waveform")
     parser.add_argument("--file", type=str, default=None,
@@ -124,6 +160,13 @@ if __name__ == "__main__":
                         help="Ignore edges faster than <int> microseconds")
     parser.add_argument("--raw", action="store_true",
                         help="Output in raw format")
+
+    # Flargs for parsing
+    parser.add_argument("--to_bits", action="store_true",
+                        help="Translates a tick,level file to bits and durations")
+    parser.add_argument("--inpt", type=str,
+                        help="Translates a tick,level file to bits and durations")
+
     args = parser.parse_args()
 
     logger.debug(f"Args: {args}")
@@ -135,5 +178,9 @@ if __name__ == "__main__":
 
     elif args.write:
         pcjr_write(args.write)
+
+    elif args.to_bits:
+        parse_to_bits(inpt=args.inpt, filename=args.file)
+
     else:
         logger.info("Unknown command!")
