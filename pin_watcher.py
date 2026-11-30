@@ -1,4 +1,4 @@
-import threading, time, argparse, logging, pigpio
+import threading, time, argparse, logging, csv, pigpio
 from contextlib import contextmanager
 from pycjr import PCjrEmulator
 
@@ -93,11 +93,16 @@ def do_capture():
 
     return capture.events
 
+def calculate_offsets(data):
+    t0 = data[0][0]
+    offsets = [(pigpio.tickDiff(t0, tick), level) for tick, level in data]
+    return offsets
 
 def save_capture(data, filename=None):
     if filename is None:
         filename = "wave.txt.raw"
     logger.info(f"Saving to: {filename}")
+
     with open(filename, "w") as f:
         for tick, level in data:
             f.write(f"{tick},{level}\n")
@@ -113,12 +118,21 @@ if __name__ == "__main__":
                         help="Execute dummy 'SAVE' command and capture waveform")
     parser.add_argument("--file", type=str, default=None,
                         help="Save to file named <file>")
+    parser.add_argument("--idle_ms", type=int, default=10,
+                        help="Timeout on quiet")
+    parser.add_argument("--glitch_us", type=int, default=40,
+                        help="Ignore edges faster than <int> microseconds")
+    parser.add_argument("--raw", action="store_true",
+                        help="Output in raw format")
     args = parser.parse_args()
 
     logger.debug(f"Args: {args}")
     if args.save:
-        events = do_capture()
+        events = do_capture(idle_ms=args.idle_ms, glitch_us=args.glitch_us)
+        if not args.raw:
+            events = calculate_offsets(events)
         save_capture(events, args.file)
+
     elif args.write:
         pcjr_write(args.write)
     else:
