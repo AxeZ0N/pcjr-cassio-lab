@@ -52,6 +52,7 @@ If you only read three things:
 | Power-on wrap/self-test | BIOS 1667–1738 |
 | Route cassette audio to the speaker/audio out | `techref` §2-39 p.65; §2-87–§2-89 pp.113–115 |
 | BASIC `SAVE`/`LOAD` to cassette | `basic` p.325 / p.184; `handbook` p.90 |
+| On-tape BASIC header (`A5h`, name, type, size, seg, offset) | **not in the corpus**; `cassette-io-report.md` §9.2 |
 | BASIC motor control | `basic` p.210 (`MOTOR`) |
 | BASIC port read/write | `basic` p.146 (`INP`), p.251 (`OUT`) |
 | BASIC file I/O on `CAS1:` | `basic` p.239–240 (`OPEN`), p.150 (`INPUT#`), p.394 (`WRITE#`) |
@@ -160,6 +161,29 @@ listing("WRITE_BLOCK") -> 10665-10745
 There is **no** dedicated cassette chapter in the BASIC Reference; cassette
 appears only through the `CAS1:` device and the statements above.
 
+## 6A. The on-tape container — resolved outside the corpus
+
+The header that `SAVE "CAS1:NAME"` writes is **not** in the Technical
+Reference, the BASIC Reference, or the BASIC Handbook. Do not spend another
+search on it. The layout is in `cassette-io-report.md` §9.2.
+
+Why the books miss it: the BIOS writes blocks, not files. `WRITE_BLOCK`
+(BIOS 10665–10745) takes `CX` bytes from `DS:BX` and adds leader, sync, and
+CRC; it never sees a filename. The filename, type byte, size, segment, and
+offset sit in a 256-byte block that BASIC fills in before the call, so the
+BIOS contract and the `SAVE` entry both stop short of it.
+
+Where it is documented instead:
+
+| Source | What it gives |
+|---|---|
+| *Just Solve the File Format Problem*, "IBM PC data cassette" | the field table, citing 5150 TR pp.5-106–5-107 |
+| `github.com/ShreksHellraiser/ibm-cassette-maker` | a working implementation of the same bytes |
+| `brutman.com/Cassette_Waveforms` | waveform-level walkthrough, 5150 and PCjr |
+
+Proven on the 5150; **not** yet on the PCjr. Close it with a capture (§9.3 of
+the report) or a ROM disassembly.
+
 ## 7. BASIC Handbook — Cassette BASIC and device names
 
 | § / page | Kind | What is there | Relevance |
@@ -187,6 +211,7 @@ These keywords retrieve confidently but point elsewhere:
 | "voltage interface is a serial interface" §2-129 p.155 | Serial/voltage interface option |
 | `CSAVE` / `CLOAD` | Commodore BASIC names; not IBM BASIC. IBM uses `SAVE`/`LOAD` with `CAS1:` |
 | `CAS` | Column address strobe in the glossary, not cassette |
+| `055H` / `0AAH` / `0CBH` header table, §2-112 p.138 | **Cartridge ROM header**, not the cassette header. It reuses the same `0FFH`/`0FEH` protected-BASIC idea, so it looks like a near-miss. |
 
 ## 9. Maybe — OCR and retrieval anomalies
 
@@ -235,6 +260,8 @@ These keywords retrieve confidently but point elsewhere:
 | `cassette data rate` | no statement; block figure only |
 | `75 mV`, `150 ohm` | figure OCR only, no prose spec |
 | `glossary=True` | accepted but no behavioral change |
+| `A5H`, `header block`, `file name field`, `program header`, `55 AA` (any doc) | no hit in the corpus. The on-tape header is a BASIC-layer convention; see `cassette-io-report.md` §9.2 |
+| `cassette file format`, `first record`, `header record` | §5-50 p.386 "Data Record Architecture" is the **BIOS block** only — no filename, no `A5h` |
 
 ## 11. Search recipes that work
 
@@ -268,5 +295,6 @@ techref:000179:table   §2-34 p.60   PC4 / PC5
 techref:001569:table   §5-47 p.383  AH request types
 techref:001570:table   §5-48 p.384  AH status codes
 techref:001586:table   §5-51 p.387  data record components
+techref:000522:table   §2-112 p.138 CARTRIDGE header — not cassette (near-miss)
 techref:001064:figure  §3-92 p.258  recorder-end pin mapping
 ```
