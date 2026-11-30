@@ -1,9 +1,6 @@
-import threading, time
+import threading, time, argparse, logging, pigpio
 from contextlib import contextmanager
 from pycjr import PCjrEmulator
-import logging
-
-import logging
 
 logging.basicConfig(
         level=logging.DEBUG,
@@ -13,6 +10,7 @@ logging.basicConfig(
 
 logger = logging.getLogger(__name__)
 
+CASS_O_PIN = 3
 
 class PinCapture:
     def __init__(self):
@@ -48,7 +46,10 @@ class PinCapture:
 
     def wait(self, timeout=30.0):
         if not self._done.wait(timeout=timeout):
-            raise TimeoutError(f"Capture timed out while {self._state}")
+            raise TimeoutError(
+                    f"Capture timed out while {self._state} after " + 
+                    f"{len(self.events)} events"
+                               )
         if self._error:
             raise RuntimeError(self._error)
 
@@ -85,7 +86,7 @@ def pcjr_write(payload):
 
 def do_capture():
     logger.info("Starting capture")
-    with watch_pin(2) as capture:
+    with watch_pin(CASS_O_PIN) as capture:
         time.sleep(1)
         pcjr_write('\nsave"T"\n')
         capture.wait()
