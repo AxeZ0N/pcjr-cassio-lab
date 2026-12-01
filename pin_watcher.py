@@ -1,6 +1,5 @@
-import threading, time, argparse, logging, csv, pigpio
+import threading, time, argparse, logging, csv
 from contextlib import contextmanager
-from pycjr import PCjrEmulator
 
 logging.basicConfig(
         level=logging.DEBUG,
@@ -11,6 +10,9 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 CASS_O_PIN = 3
+
+ONE_MARGIN = range(490,510)
+ZERO_MARGIN = range(240,260)
 
 class PinCapture:
     def __init__(self):
@@ -76,6 +78,8 @@ def watch_pin(pin, idle_ms=10, glitch_us=40):
 
 
 def pcjr_write(payload):
+    import pigpio
+    from pycjr import PCjrEmulator
     logger.info("Starting write")
     try:
         emu = PCjrEmulator()
@@ -111,6 +115,7 @@ def save_capture(data, filename=None):
             f.write(f"{tick},{level}\n")
     logger.info(f"File written")
 
+
 def parse_to_bits(inpt=None, filename=None):
     if filename is None:
         filename = "bits.txt.raw"
@@ -121,27 +126,27 @@ def parse_to_bits(inpt=None, filename=None):
     logger.info(f"Parsing: {inpt} to: {filename}")
 
     with open(inpt, "r") as f:
-        events = []
-        for line in f:
-            events.append(
-                    (
-                        tuple(
-                            map(
-                            int,
-                            line.strip().split(sep=",")
-                                )
-                              )
-                        )
-                    )
+        events = [tuple(map(int, line.strip().split(sep=","))) for line in f]
 
     pulses = []
     for i in range(1,len(events),2):
         pt, pl = events[i-1]
         nt, nl = events[i]
-        diff = pt-nt
-        pulses.append((diff, pl))
+        diff = nt-pt
+        if diff in ONE_MARGIN:
+            print(f"{diff} in {ONE_MARGIN}")
+            bit = 1
+        elif diff in ZERO_MARGIN:
+            print(f"{diff} in {ZERO_MARGIN}")
+            bit = 0
+        else:
+            bit = None
+        pulses.append((diff, bit))
 
-    print(len(pulses))
+
+    for i in range(0,len(pulses),50):
+        print(pulses[i:i+50])
+        input()
 
 if __name__ == "__main__":
     """Control center for cassio-lab"""
