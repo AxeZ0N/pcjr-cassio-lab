@@ -22,6 +22,7 @@ class PinCapture:
         self._done = threading.Event()
 
     def record(self, gpio, level, tick):
+        import pigpio
         is_timeout = (level == pigpio.TIMEOUT)
 
         if self._state == "syncing":
@@ -58,6 +59,7 @@ class PinCapture:
 
 @contextmanager
 def watch_pin(pin, idle_ms=10, glitch_us=40):
+    import pigpio
     logger.debug(f"Pin: {pin}, Idle: {idle_ms}, Glitch: {glitch_us}")
     pi = pigpio.pi()
     if not pi.connected:
@@ -78,7 +80,6 @@ def watch_pin(pin, idle_ms=10, glitch_us=40):
 
 
 def pcjr_write(payload):
-    import pigpio
     from pycjr import PCjrEmulator
     logger.info("Starting write")
     try:
@@ -100,6 +101,7 @@ def do_capture(idle_ms=10, glitch_us=40):
 
 
 def calculate_offsets(data):
+    import pigpio
     t0 = data[0][0]
     offsets = [(pigpio.tickDiff(t0, tick), level) for tick, level in data]
     return offsets
