@@ -10,9 +10,8 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 CASS_O_PIN = 3
-
-ONE_MARGIN = range(490,510)
-ZERO_MARGIN = range(240,260)
+ONE_TICKS = 1000
+ZERO_TICKS = 500
 
 class PinCapture:
     def __init__(self):
@@ -89,13 +88,15 @@ def pcjr_write(payload):
     finally:
         emu.close()
 
-
 def do_capture(idle_ms=10, glitch_us=40):
     logger.info("Starting capture")
     with watch_pin(CASS_O_PIN, idle_ms=idle_ms, glitch_us=glitch_us) as capture:
         time.sleep(1)
         pcjr_write('\nsave"T"\n')
         capture.wait()
+
+    total = len(capture.events)
+    logger.info(f"Counted {total} events, ~{total//2} bits, ~{total//2//8} bytes")
 
     return capture.events
 
@@ -131,30 +132,146 @@ def parse_to_bits(inpt=None, filename=None):
         events = [tuple(map(int, line.strip().split(sep=","))) for line in f]
 
     pulses = []
-    for i in range(1,len(events),2):
+    for i in range(1,len(events)):
         pt, pl = events[i-1]
         nt, nl = events[i]
         diff = nt-pt
-        if diff in ONE_MARGIN:
-            print(f"{diff} in {ONE_MARGIN}")
-            bit = 1
-        elif diff in ZERO_MARGIN:
-            print(f"{diff} in {ZERO_MARGIN}")
-            bit = 0
+        pulses.append((diff, nt))
+
+    from itertools import pairwise
+
+    bot1,top1 = 980,1020
+    bot0,top0 = 480,520
+
+    bits = []
+    extra = []
+
+    # align to the first rising edge (level == 1) so pairs always frame full bits:
+    offset = 0 if events[0][1] == 1 else 1
+    aligned = pulses[offset:]
+
+    rising = [t for t, lvl in events if lvl == 1]
+
+    i = 0
+    for t0, t1 in zip(rising, rising[1:]):
+        i += 2
+        total = t1 - t0  # ~992 us for 1, ~496 us for 0
+        if total in range(bot1,top1):
+            bit = '1'
+        elif total in range(bot0,top0):
+            bit = '0'
+        elif total > 10000:
+            bit ='1\n'
         else:
             bit = None
-        pulses.append((diff, bit))
+            extra.append((t0,t1, i))
+
+        bits.append(bit)
+    bits = ''.join(bits)+'1'
+
+    logger.info(f"Counted {len(bits)} bits")
+
+    return bits
 
 
-    for i in range(0,len(pulses),50):
-        print(pulses[i:i+50])
-        input()
+class DecodeError(Exception): pass
+
+
+def decode_edges(timestamps, debug=False):
+    # Artifacts
+    diffs = []
+    bit_register = ''
+    bits = ''
+
+    # Idle low, TX starts with LOW -> HIGH
+    if timestamps[0] != '1': timestamps = timestamps[1:]
+
+    line_no = 0
+    # The last bit gets cut off, it's always a 1
+    # Don't need to read the final timestamp
+    while len(timestamps) > 1:
+        # Pop first value
+        t0, l0 = timestamps.pop(0) 
+
+        # Compare to next edge
+        t1, l1 = timestamps[0]
+        line_no += 1
+
+        # Categorize half bit by duration
+        edge_duration = t1-t0
+
+        packet = {
+            "t0":(t0,l0),
+            "t1":(t1,l1),
+            "line":line_no, 
+            "edge_duration":edge_duration,
+            }
+
+        diffs.append(edge_duration)
+        
+        # Nominal half bit 1 = 500 uS
+        if 400 < edge_duration < 600:
+            if len(bit_register) < 2: bit_register += '1'
+            else: raise DecodeError(
+                    f"Bit register did not get flushed (1)! {packet}"
+                )
+
+        # Nominal half bit 0 = 250 uS
+        elif 150 < edge_duration < 350:
+            if len(bit_register) < 2: bit_register += '0'
+            else: raise DecodeError(
+                    f"Bit register did not get flushed (0)! {packet}"
+                )
+
+        # Tape header break = ~40 mS
+        elif edge_duration > 10000:
+            bits += '\n'
+            bit_register = '1'
+
+        # Once the register fills, try to flush
+        # Fails if parity does not match
+        if len(bit_register) == 2:
+            if '11' in bit_register:
+                bits += '1'
+                bit_register = ''
+
+            elif '00' in bit_register:
+                bits += '0'
+                bit_register = ''
+
+            else:
+                if debug:
+                    logger.debug(f"Last 10 diffs: {diffs[-10:]}")
+                    logger.debug(f"Last 5 bits: {bits[-5:]}")
+                    logger.debug(f"Bit register: {bit_register}")
+                raise DecodeError(f"Mismatched half bits! {packet}")
+
+
+        if debug:
+            logger.debug(f"t0: {t0}, l0: {l0}")
+            logger.debug(f"t1: {t1}, l1: {l1}")
+            logger.debug(f"Edge duration: {edge_duration}")
+            logger.debug(f"Len bits: {len(bits)}")
+
+    return bits
+
+def decode_bits(bits):
+    block_1, block_2 = bits.split('\n')
+    header, block_1 = block_1.split('000010110',1)
+    # Check the 16 bits immediately around your split point (around index 2048)
+    print("Around sync:", bits[2045:2065])
+
+    # Check the last 16 bits of Block 1 (before Block 2's '1's begin)
+    print("End of Block 1:", bits[4140:4165])
 
 if __name__ == "__main__":
     """Control center for cassio-lab"""
     parser = argparse.ArgumentParser()
     parser.add_argument("--write", type=str, 
                         help="Write text payload to PCjr")
+
+    parser.add_argument("--debug", action="store_true",
+                        help="Verbose logging")
 
     # Flargs for save command
     parser.add_argument("--save", action="store_true",
@@ -172,7 +289,7 @@ if __name__ == "__main__":
     parser.add_argument("--to_bits", action="store_true",
                         help="Translates a tick,level file to bits and durations")
     parser.add_argument("--inpt", type=str,
-                        help="Translates a tick,level file to bits and durations")
+                        help="File to read events from")
 
     args = parser.parse_args()
 
@@ -187,7 +304,13 @@ if __name__ == "__main__":
         pcjr_write(args.write)
 
     elif args.to_bits:
-        parse_to_bits(inpt=args.inpt, filename=args.file)
-
+        with open(args.inpt, "r") as f:
+            events = [tuple(map(int, line.strip().split(sep=","))) for line in f]
+        bits = decode_edges(events, debug=args.debug)
+        print(f"Total bits read: {len(bits)}")
+        if args.file is not None:
+            with open(args.file, "w") as f:
+                f.write(''.join([str(x) for x in bits]))
+            logger.info(f"Wrote {len(bits)} bits to {args.file}")
     else:
         logger.info("Unknown command!")
