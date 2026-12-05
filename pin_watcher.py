@@ -57,7 +57,7 @@ class PinCapture:
 
 
 @contextmanager
-def watch_pin(pin, idle_ms=10, glitch_us=40):
+def watch_pin(pin, idle_ms, glitch_us):
     import pigpio
     logger.debug(f"Pin: {pin}, Idle: {idle_ms}, Glitch: {glitch_us}")
     pi = pigpio.pi()
@@ -88,11 +88,14 @@ def pcjr_write(payload):
     finally:
         emu.close()
 
-def do_capture(idle_ms=10, glitch_us=40):
+
+def do_capture(idle_ms, glitch_us, payload=None):
     logger.info("Starting capture")
+    if payload is None:
+        payload = '\nsave"T"\n'
     with watch_pin(CASS_O_PIN, idle_ms=idle_ms, glitch_us=glitch_us) as capture:
         time.sleep(1)
-        pcjr_write('\nsave"T"\n')
+        pcjr_write(payload)
         capture.wait()
 
     total = len(capture.events)
@@ -333,9 +336,11 @@ if __name__ == "__main__":
     # Flargs for save command
     parser.add_argument("--save", action="store_true",
                         help="Execute dummy 'SAVE' command and capture waveform")
+    parser.add_argument("--payload", type=str, default=None,
+                        help="Payload to begin the save command")
     parser.add_argument("--file", type=str, default=None,
                         help="Save to file named <file>")
-    parser.add_argument("--idle_ms", type=int, default=10,
+    parser.add_argument("--idle_ms", type=int, default=500,
                         help="Timeout on quiet")
     parser.add_argument("--glitch_us", type=int, default=40,
                         help="Ignore edges faster than <int> microseconds")
@@ -360,7 +365,9 @@ if __name__ == "__main__":
 
     logger.debug(f"Args: {args}")
     if args.save:
-        events = do_capture(idle_ms=args.idle_ms, glitch_us=args.glitch_us)
+        events = do_capture(idle_ms=args.idle_ms,
+                            glitch_us=args.glitch_us,
+                            payload=args.payload)
         if not args.raw:
             events = calculate_offsets(events)
         save_capture(events, args.file)
