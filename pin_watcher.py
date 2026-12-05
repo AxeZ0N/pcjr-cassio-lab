@@ -225,7 +225,7 @@ def decode_edges(timestamps, debug=False):
 
         # Tape header break = ~40 mS
         elif edge_duration > 10000:
-            bits += '\n'
+            bits += '11\n'
             bit_register = '1'
 
         # Once the register fills, try to flush
@@ -252,17 +252,99 @@ def decode_edges(timestamps, debug=False):
             logger.debug(f"t1: {t1}, l1: {l1}")
             logger.debug(f"Edge duration: {edge_duration}")
             logger.debug(f"Len bits: {len(bits)}")
+    bits += '1'
 
     return bits
 
-def decode_bits(bits):
-    block_1, block_2 = bits.split('\n')
-    header, block_1 = block_1.split('000010110',1)
-    # Check the 16 bits immediately around your split point (around index 2048)
-    print("Around sync:", bits[2045:2065])
+def decode_bits(block, debug=False):
+    header, block = block.split('0',1)
+    sync_byte, block = block[:8], block[8:]
+    file_id, block = block[:8], block[:]
+    footer, block = block[-32:], block[:-32]
+    crc, block = block[-16:], block[:]
 
-    # Check the last 16 bits of Block 1 (before Block 2's '1's begin)
-    print("End of Block 1:", bits[4140:4165])
+    bytes_out = ''
+
+    def update_crc(rem_in: int, byte_in: int) -> int:
+        m = ((rem_in >> 8) ^ byte_in) & 0xFF
+        m ^= m >> 4
+        return ((rem_in << 8) ^ (m << 12) ^ (m << 5) ^ m) & 0xFFFF
+
+    
+    rem = 0xFFFF
+    for i in range(0, len(block), 8):
+        byte = int(block[i:i+8],2)
+        #if 1 < byte < 128:
+        if i > 7 and i < 2032:
+            bytes_out += chr(byte)
+        #else: print('foo!')
+
+            print(byte,end=":")
+            print(repr(chr(byte)),end=", ")
+            if i % (8*8) == 0: print()
+        #input()
+
+        rem = update_crc(rem, byte)
+
+    print(flush=True)
+    checksum = hex(rem)
+
+    if debug:
+        logger.debug(f"Sync:")
+        logger.debug(f" sync byte == 0x16: {hex(int(sync_byte,2)) == '0x16'}")
+        logger.debug(f" file id == 0xa5: {hex(int(file_id,2))}")
+        logger.debug(f"Footer:")
+        logger.debug(f" len = 32: {len(footer) == 32}")
+        logger.debug(f" all 1s: {not ('0' in footer)}")
+        logger.debug(f"CRC:")
+        logger.debug(f" CRC == 0x1d0f: {checksum == '0x1d0f'}")
+
+    return bytes_out[:-2]
+
+def read_file(my_bytes):
+    logger.info(f"Title (8 bytes): {''.join(map(chr, my_bytes[:7]))}")
+    filetypes = {
+            "0x00":"Raw",
+            "0x20":"Protected",
+            "0x40":"ASCII",
+            "0x80":"Tokenized",
+            }
+
+    ft = filetypes[hex(my_bytes[8])]
+    logger.info(f"File type (1 bytes): {ft}")
+    logger.info(f"File size (2 bytes): {my_bytes[9],my_bytes[10]}")
+    logger.info(my_bytes.index(ord('\n')))
+
+    for b in my_bytes:
+        print(hex(b))
+        input()
+
+
+# Endpoints:
+#   PCjr write interface
+#   - Allow convenient writing
+#   - --write <text>
+#
+#   Save interface
+#   - --save <file>
+#   - calls --write 'SAVE "<file>", A'
+#   - start capture -> save capture to <file>.txt
+#   - --raw saves to <file>.raw
+#
+#   Debug interface
+#   - --to_bits <file>.raw --output <file>.bits
+#   - --header <file>.bits --output <file>.json
+#   - --data <file>.bits --output <file>.txt
+#
+# Internal:
+#   Decode path
+#   - <file>.raw -> <file>.bits -> <file>.txt
+#
+#   Intermediates
+#   - <file>.raw -> edge timestamps -> bits -> <file>.bits
+#   - <file>.bits -> header -> data -> txt -> <file>.txt
+#
+#   Hea
 
 if __name__ == "__main__":
     """Control center for cassio-lab"""
@@ -287,9 +369,17 @@ if __name__ == "__main__":
 
     # Flargs for parsing
     parser.add_argument("--to_bits", action="store_true",
-                        help="Translates a tick,level file to bits and durations")
+                        help="Translates a 'tick,level' file to bits and durations")
     parser.add_argument("--inpt", type=str,
                         help="File to read events from")
+
+    # Flargs for data
+    parser.add_argument("--to_ascii", action="store_true",
+                        help="Translates a bit string to data")
+
+    # Flargs for read_file
+    parser.add_argument("--read_file", action="store_true",
+                        help="Show the file read")
 
     args = parser.parse_args()
 
@@ -307,10 +397,29 @@ if __name__ == "__main__":
         with open(args.inpt, "r") as f:
             events = [tuple(map(int, line.strip().split(sep=","))) for line in f]
         bits = decode_edges(events, debug=args.debug)
-        print(f"Total bits read: {len(bits)}")
+        logger.info(f"Total bits read: {len(bits)}")
         if args.file is not None:
             with open(args.file, "w") as f:
                 f.write(''.join([str(x) for x in bits]))
             logger.info(f"Wrote {len(bits)} bits to {args.file}")
+
+    elif args.to_ascii:
+        with open(args.inpt, "r") as f:
+            bits = f.read()
+        block_1, block_2 = bits.split('\n')
+        #data1 = decode_bits(block_1, debug=args.debug) or None
+        data1 = None
+        data2 = decode_bits(block_2, debug=args.debug) or None
+        with open(args.file, "w") as f:
+            if data1:
+                f.write(data1)
+            if data2:
+                f.write('\n')
+                f.write(data2)
+    elif args.read_file:
+        with open(args.inpt, "r+b") as f:
+            my_bytes = f.read()
+        read_file(my_bytes)
+
     else:
         logger.info("Unknown command!")
