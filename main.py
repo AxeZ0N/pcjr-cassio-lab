@@ -17,8 +17,7 @@ logger = logging.getLogger(__name__)
 def cmd_write(args: argparse.Namespace) -> None:
     logger.info(f"[write] Sending text to PCjr: {args.text!r}")
 
-    pcjr = setup_pcjr()
-    io.write(args.text, emu=pcjr)
+    io.write(args.text, emu=pcjr_emu)
 
 def cmd_save(args: argparse.Namespace) -> None:
     name = args.file.upper()[:8]
@@ -27,7 +26,7 @@ def cmd_save(args: argparse.Namespace) -> None:
     logger.info(f"[save] Writing output to {args.file}.{ext}")
 
     pcjr = setup_pcjr()
-    raw_data = io.save(args.file, args.raw, emu=pcjr)
+    raw_data = io.save(args.file, args.raw, emu=pcjr_emu))
     return raw_data
 
 # --- Basic --- #
@@ -40,6 +39,7 @@ def data_pipeline(args, data, stage=None):
     if stage == 'raw':
         io._save_raw(data)
         return
+
 
 def cmd_to_bits(args: argparse.Namespace) -> None:
     out = args.output or args.input.with_suffix(".bits")
@@ -95,7 +95,7 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 @contextmanager
-def setup_pcjr():
+def pcjr_emu():
     """
     Build and tear down pycjr
     Output:

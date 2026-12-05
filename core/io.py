@@ -77,6 +77,7 @@ class CassIO:
             pi.set_glitch_filter(pin, 0)
             pi.stop()
 
+
 def write(text: str, emu=None, **kwargs):
     """
     Input: 
@@ -89,8 +90,9 @@ def write(text: str, emu=None, **kwargs):
     if not emu: 
         raise RuntimeError(f"No PCjr connection provided!")
 
-    with emu:
-        emu.send_text(text)
+    with emu() as pcjr:
+        pcjr.send_text(text)
+
 
 def save(file, raw, emu=None, **kwargs):
     """
