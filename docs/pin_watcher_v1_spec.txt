@@ -1,0 +1,62 @@
+# Endpoints:
+#   PCjr write interface
+#   - Allow convenient writing
+#   - pin_watcher.py write <text>
+#
+#   Save interface
+#   - pin_watcher.py save <file> [--raw]
+#   - Arms edge capture -> sends 'SAVE "<file>", A' -> saves output to <file>.txt
+#   - --raw also saves edge timestamps to <file>.raw
+#
+#   Debug interface
+#   - pin_watcher.py to-bits <file>.raw [-o <file>.bits]
+#   - pin_watcher.py header  <file>.bits [-o <file>.json]
+#   - pin_watcher.py data    <file>.bits [-o <file>.txt]
+#
+# Internal:
+#   Decode path
+#   - <file>.raw -> <file>.bits -> <file>.txt
+#
+#   Intermediates
+#   - <file>.raw -> edge timestamps -> bits -> <file>.bits (2 streams: header, data)
+#   - <file>.bits -> parse_capture() -> (header_dict, data_bytes)
+#       - header -> <file>.json
+#       - data   -> <file>.txt (v1: 0x40 ASCII; v2: 0x80 tokenized, 0x00 raw)
+#
+# Anatomy:
+#   Bits (MSB First)
+#   - IBM PC/PCjr Cassette FM / Pulse-Width Encoding (4 edges per bit: rising + falling x 2)
+#   - 1: 500 us / half-bit (1.0 ms total, ~250 us per edge)
+#   - 0: 250 us / half-bit (0.5 ms total, ~125 us per edge)
+#
+#
+#   Header Stream
+#   - >= 2 s of '1' bits (~2048 bits)
+#   - Sync bits (1 bit + 1 byte = 9 bits): '0' + '0x16'
+#   - 17 Control Bytes:
+#       - File ID      (1 byte) : '0xA5'
+#       - File Name    (8 bytes): ASCII padded w/ 0x20
+#       - Encoding     (1 byte) :
+#           '0x00' = Raw (BSAVE)
+#           '0x20' = Protected (SAVE ,P)
+#           '0x40' = ASCII (SAVE ,A)
+#           '0x80' = Tokenized (SAVE)
+#       - File Size    (2 bytes): Little-endian uint16
+#       - Load Offset  (2 bytes): Little-endian uint16 (used by BLOAD)
+#       - Load Segment (2 bytes): Little-endian uint16 (used by BLOAD)
+#       - Reserved     (1 byte) : '0x00'
+#   - Header Padding (239 bytes of '0x01' -> 256 bytes total)
+#   - CRC-16-CCITT (2 bytes): Big-endian, inverted (~crc), poly 0x1021, init 0xFFFF, check 0x1D0F
+#   - Trailer (4 bytes of '0xFF')
+#
+#   Block Gap
+#   - >= 10 ms w/ no edges
+#
+#   Data Stream
+#   - >= 2 s of '1' bits (~2048 bits)
+#   - Sync bits (1 bit + 1 byte = 9 bits): '0' + '0x16'
+#   - Data Bytes Loop:
+#       - Data bytes (256-byte chunk; final chunk padded w/ 0x00 or 0x1A)
+#       - CRC-16-CCITT (2 bytes): Big-endian, inverted (~crc)
+#       - Repeat until end of stream
+#   - Trailer (4 bytes of '0xFF')

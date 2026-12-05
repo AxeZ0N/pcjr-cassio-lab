@@ -320,31 +320,6 @@ def read_file(my_bytes):
         input()
 
 
-# Endpoints:
-#   PCjr write interface
-#   - Allow convenient writing
-#   - --write <text>
-#
-#   Save interface
-#   - --save <file>
-#   - calls --write 'SAVE "<file>", A'
-#   - start capture -> save capture to <file>.txt
-#   - --raw saves to <file>.raw
-#
-#   Debug interface
-#   - --to_bits <file>.raw --output <file>.bits
-#   - --header <file>.bits --output <file>.json
-#   - --data <file>.bits --output <file>.txt
-#
-# Internal:
-#   Decode path
-#   - <file>.raw -> <file>.bits -> <file>.txt
-#
-#   Intermediates
-#   - <file>.raw -> edge timestamps -> bits -> <file>.bits
-#   - <file>.bits -> header -> data -> txt -> <file>.txt
-#
-#   Hea
 
 if __name__ == "__main__":
     """Control center for cassio-lab"""
@@ -410,6 +385,7 @@ if __name__ == "__main__":
         #data1 = decode_bits(block_1, debug=args.debug) or None
         data1 = None
         data2 = decode_bits(block_2, debug=args.debug) or None
+        #data2 = None
         with open(args.file, "w") as f:
             if data1:
                 f.write(data1)
@@ -423,3 +399,82 @@ if __name__ == "__main__":
 
     else:
         logger.info("Unknown command!")
+
+
+##!/usr/bin/env python3
+#import argparse
+#from pathlib import Path
+#
+#
+#def cmd_write(args: argparse.Namespace) -> None:
+#    print(f"[write] Sending text to PCjr: {args.text!r}")
+#
+#
+#def cmd_save(args: argparse.Namespace) -> None:
+#    name = args.file.upper()[:8]
+#    print(f"[save] Arming capture (raw={args.raw}) -> sending 'SAVE \"{name}\", A'")
+#    print(f"[save] Writing output to {args.file}.txt")
+#
+#
+#def cmd_to_bits(args: argparse.Namespace) -> None:
+#    out = args.output or args.input.with_suffix(".bits")
+#    print(f"[to-bits] Decoding edges {args.input} -> {out}")
+#
+#
+#def cmd_header(args: argparse.Namespace) -> None:
+#    out = args.output or args.input.with_suffix(".json")
+#    print(f"[header] Extracting header {args.input} -> {out}")
+#
+#
+#def cmd_data(args: argparse.Namespace) -> None:
+#    out = args.output or args.input.with_suffix(".txt")
+#    print(f"[data] Extracting data {args.input} -> {out}")
+#
+#
+#def build_parser() -> argparse.ArgumentParser:
+#    parser = argparse.ArgumentParser(
+#        prog="pin_watcher.py",
+#        description="IBM PCjr Cassette Interface & Decoder (v1.0 - ASCII)",
+#    )
+#    # required=True ensures running with no arguments prints clean usage help
+#    # dest="command" stores the chosen subcommand name cleanly
+#    subparsers = parser.add_subparsers(dest="command", required=True)
+#
+#    # --- PCjr Write Interface ---
+#    p_write = subparsers.add_parser("write", help="Send keystrokes/text to PCjr")
+#    p_write.add_argument("text", help="Text string to type on PCjr")
+#    p_write.set_defaults(func=cmd_write)
+#
+#    # --- Save Interface ---
+#    p_save = subparsers.add_parser("save", help='Trigger SAVE "<file>", A and capture')
+#    p_save.add_argument("file", help="PCjr cassette filename (up to 8 chars)")
+#    p_save.add_argument("--raw", action="store_true", help="Also save edge timestamps to <file>.raw")
+#    p_save.set_defaults(func=cmd_save)
+#
+#    # --- Debug Interface ---
+#    p_bits = subparsers.add_parser("to-bits", help="Convert <file>.raw edges to <file>.bits")
+#    p_bits.add_argument("input", type=Path, help="Input .raw edge file")
+#    p_bits.add_argument("-o", "--output", type=Path, help="Output .bits file (default: <input>.bits)")
+#    p_bits.set_defaults(func=cmd_to_bits)
+#
+#    p_hdr = subparsers.add_parser("header", help="Parse header stream from <file>.bits to JSON")
+#    p_hdr.add_argument("input", type=Path, help="Input .bits file")
+#    p_hdr.add_argument("-o", "--output", type=Path, help="Output .json file (default: <input>.json)")
+#    p_hdr.set_defaults(func=cmd_header)
+#
+#    p_data = subparsers.add_parser("data", help="Decode data stream from <file>.bits to text")
+#    p_data.add_argument("input", type=Path, help="Input .bits file")
+#    p_data.add_argument("-o", "--output", type=Path, help="Output .txt file (default: <input>.txt)")
+#    p_data.set_defaults(func=cmd_data)
+#
+#    return parser
+#
+#
+#def main() -> None:
+#    parser = build_parser()
+#    args = parser.parse_args()
+#    args.func(args)
+#
+#
+#if __name__ == "__main__":
+#    main()
