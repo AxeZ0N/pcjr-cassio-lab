@@ -60,3 +60,4 @@
 #       - CRC-16-CCITT (2 bytes): Big-endian, inverted (~crc)
 #       - Repeat until end of stream
 #   - Trailer (4 bytes of '0xFF')
+#		- Remember to normalize '\r' and '\r\n' -> '\n'
