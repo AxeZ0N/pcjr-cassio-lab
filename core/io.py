@@ -1,4 +1,5 @@
-import logging
+import logging, threading, time
+from contextlib import contextmanager
 
 logging.basicConfig(
         level=logging.DEBUG,
@@ -53,6 +54,7 @@ class CassIO:
         if self._error:
             raise RuntimeError(self._error)
 
+    @contextmanager
     def setup(self):
         import pigpio
         pi = pigpio.pi()
@@ -60,21 +62,20 @@ class CassIO:
             raise RuntimeError("Run 'sudo pigpiod' first!")
 
         logger.debug(f"Pin: {self.pin}, "
-                     f"Idle: {idle_ms}, "
-                     f"Glitch: {glitch_us}"
+                     f"Idle: {self.idle_ms}, "
+                     f"Glitch: {self.glitch_us}"
                      )
 
-        capture = PinCapture()
         try:
-            pi.set_mode(pin, pigpio.INPUT)
-            pi.set_glitch_filter(pin, glitch_us)
-            pi.set_watchdog(pin, idle_ms)
-            pi.callback(pin, pigpio.EITHER_EDGE, capture.record)
-            yield capture
+            pi.set_mode(self.pin, pigpio.INPUT)
+            pi.set_glitch_filter(self.pin, self.glitch_us)
+            pi.set_watchdog(self.pin, self.idle_ms)
+            pi.callback(self.pin, pigpio.EITHER_EDGE, self.record)
+            yield self
 
         finally:
-            pi.set_watchdog(pin, 0)
-            pi.set_glitch_filter(pin, 0)
+            pi.set_watchdog(self.pin, 0)
+            pi.set_glitch_filter(self.pin, 0)
             pi.stop()
 
 
@@ -112,7 +113,7 @@ def save(file, raw, emu=None, **kwargs):
 
     events = None
     with io.setup() as capture:
-        time.sleep(1)
+        time.sleep(0.5)
         write(file, emu=emu)
         capture.wait()
 

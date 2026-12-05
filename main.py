@@ -25,7 +25,7 @@ def cmd_save(args: argparse.Namespace) -> None:
     ext = 'raw' if args.raw else 'txt'
     logger.info(f"[save] Writing output to {args.file}.{ext}")
 
-    pcjr = setup_pcjr()
+    pcjr = pcjr_emu()
     raw_data = io.save(args.file, args.raw, emu=pcjr_emu)
     return raw_data
 
