@@ -126,30 +126,141 @@ def save(file, emu=None, **kwargs):
         logger.info(f"No events recorded in buffer!")
 
     logger.info(f"Captured {len(events)} events.")
+    events_fmt = '\n'.join([(t,l) for t,l in events])
+    print(events[:300])
+    exit()
 
     return events
 
-def to_bits(raw_data):
+def to_bits(timestamps, **kwargs):
+    # Artifacts
+    diffs = []
+    bit_register = ''
+    bits = ''
+
+    debug = kwargs.get('debug',False)
+
+    # Idle low, TX starts with LOW -> HIGH
+    if timestamps[0] != '1': timestamps = timestamps[1:]
+
+    line_no = 0
+    # The last bit gets cut off, it's always a 1
+    # Don't need to read the final timestamp
+    while len(timestamps) > 1:
+        # Pop first value
+        t0, l0 = timestamps.pop(0) 
+        t0, l0 = int(t0), int(l0)
+
+        # Compare to next edge
+        t1, l1 = timestamps[0]
+        t1, l1 = int(t1), int(l1)
+        line_no += 1
+
+        # Categorize half bit by duration
+        edge_duration = t1-t0
+
+        packet = {
+            "t0":(t0,l0),
+            "t1":(t1,l1),
+            "line":line_no, 
+            "edge_duration":edge_duration,
+            }
+
+        diffs.append(edge_duration)
+        
+        # Nominal half bit 1 = 500 uS
+        if 400 < edge_duration < 600:
+            if len(bit_register) < 2: bit_register += '1'
+            else: raise DecodeError(
+                    f"Bit register did not get flushed (1)! {packet}"
+                )
+
+        # Nominal half bit 0 = 250 uS
+        elif 150 < edge_duration < 350:
+            if len(bit_register) < 2: bit_register += '0'
+            else: raise DecodeError(
+                    f"Bit register did not get flushed (0)! {packet}"
+                )
+
+        # Tape header break = ~40 mS
+        elif edge_duration > 10000:
+            bits += '11\n'
+            bit_register = '1'
+
+        # Once the register fills, try to flush
+        # Fails if parity does not match
+        if len(bit_register) == 2:
+            if '11' in bit_register:
+                bits += '1'
+                bit_register = ''
+
+            elif '00' in bit_register:
+                bits += '0'
+                bit_register = ''
+
+            else:
+                if debug:
+                    logger.debug(f"Last 10 diffs: {diffs[-10:]}")
+                    logger.debug(f"Last 5 bits: {bits[-5:]}")
+                    logger.debug(f"Bit register: {bit_register}")
+                raise DecodeError(f"Mismatched half bits! {packet}")
+
+
+        if debug:
+            logger.debug(f"t0: {t0}, l0: {l0}")
+            logger.debug(f"t1: {t1}, l1: {l1}")
+            logger.debug(f"Edge duration: {edge_duration}")
+            logger.debug(f"Len bits: {len(bits)}")
+
+    bits += '1'
+
     return bits
 
-def _to_edges(raw_data):
-    return edges
 
-def _save_raw(file, events):
-    """
-    Formats and saves raw timestamp data
-    Input:
-        file: str - Path to file
-        events: list - List of (timestamp, level) tuples
-    Output:
-        <file>.raw saved to disk
-    """
+def to_text(block, debug=False):
+    header, block = block.split('0',1)
+    sync_byte, block = block[:8], block[8:]
+    file_id, block = block[:8], block[:]
+    footer, block = block[-32:], block[:-32]
+    crc, block = block[-16:], block[:]
 
-    logger.debug("Formatting raw events")
-    file_path = f"{file}.raw"
-    to_write = '\n'.join([f"{t},{l}" for t,l in events])
-    _save_to_file(file_path, to_write)
+    bytes_out = ''
 
+    def update_crc(rem_in: int, byte_in: int) -> int:
+        m = ((rem_in >> 8) ^ byte_in) & 0xFF
+        m ^= m >> 4
+        return ((rem_in << 8) ^ (m << 12) ^ (m << 5) ^ m) & 0xFFFF
+
+    
+    rem = 0xFFFF
+    for i in range(0, len(block), 8):
+        byte = int(block[i:i+8],2)
+        #if 1 < byte < 128:
+        if i > 7 and i < 2032:
+            bytes_out += chr(byte)
+        #else: print('foo!')
+
+            print(byte,end=":")
+            print(repr(chr(byte)),end=", ")
+            if i % (8*8) == 0: print()
+        #input()
+
+        rem = update_crc(rem, byte)
+
+    print(flush=True)
+    checksum = hex(rem)
+
+    if debug:
+        logger.debug(f"Sync:")
+        logger.debug(f" sync byte == 0x16: {hex(int(sync_byte,2)) == '0x16'}")
+        logger.debug(f" file id == 0xa5: {hex(int(file_id,2))}")
+        logger.debug(f"Footer:")
+        logger.debug(f" len = 32: {len(footer) == 32}")
+        logger.debug(f" all 1s: {not ('0' in footer)}")
+        logger.debug(f"CRC:")
+        logger.debug(f" CRC == 0x1d0f: {checksum == '0x1d0f'}")
+
+    return bytes_out[:-2]
 
 def _save_to_file(file_path, data):
     """

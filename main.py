@@ -19,6 +19,7 @@ def cmd_write(args: argparse.Namespace) -> None:
 
     io.write(args.text, emu=pcjr_emu)
 
+
 def cmd_save(args: argparse.Namespace) -> None:
     name = args.file.upper()[:8]
     logger.info(f"[save] Arming capture (stage={args.stage}) -> sending 'SAVE \"{name}\", A'")
@@ -31,24 +32,16 @@ def cmd_save(args: argparse.Namespace) -> None:
 # --- Basic --- #
 
 # --- Debug --- #
-def data_pipeline(args, data):
-    stage = args.stage or 'txt'
-
-    logger.debug(f"Stage: {stage}")
-    if stage == 'raw':
-        io._save_raw(args.file, data)
-        return
-
-
 def cmd_to_bits(args: argparse.Namespace) -> None:
     out = args.output or args.input.with_suffix(".bits")
     logger.info(f"[to-bits] Decoding edges {args.input} -> {out}")
+    
+    ts = []
+    with open(args.input, 'r') as f:
+        ts = [tuple(line.strip().split(',')) for line in f]
 
-
-def cmd_header(args: argparse.Namespace) -> None:
-    out = args.output or args.input.with_suffix(".json")
-    logger.info(f"[header] Extracting header {args.input} -> {out}")
-
+    bits = io.to_bits(ts, debug=False)
+    return bits
 
 def cmd_data(args: argparse.Namespace) -> None:
     out = args.output or args.input.with_suffix(".txt")
@@ -81,11 +74,6 @@ def build_parser() -> argparse.ArgumentParser:
     p_bits.add_argument("-o", "--output", type=Path, help="Output .bits file (default: <input>.bits)")
     p_bits.set_defaults(func=cmd_to_bits)
 
-    p_hdr = subparsers.add_parser("header", help="Parse header stream from <file>.bits to JSON")
-    p_hdr.add_argument("input", type=Path, help="Input .bits file")
-    p_hdr.add_argument("-o", "--output", type=Path, help="Output .json file (default: <input>.json)")
-    p_hdr.set_defaults(func=cmd_header)
-
     p_data = subparsers.add_parser("data", help="Decode data stream from <file>.bits to text")
     p_data.add_argument("input", type=Path, help="Input .bits file")
     p_data.add_argument("-o", "--output", type=Path, help="Output .txt file (default: <input>.txt)")
@@ -112,10 +100,7 @@ def main() -> None:
     parser = build_parser()
     args = parser.parse_args()
     data = args.func(args)
-
-    if data is None: return
-
-    data_pipeline(args, data)
+    print(data)
 
 if __name__ == "__main__":
     main()
