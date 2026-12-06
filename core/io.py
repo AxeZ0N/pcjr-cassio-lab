@@ -2,6 +2,8 @@ import logging, threading, time
 from contextlib import contextmanager
 from pathlib import Path
 
+class DecodeError(Exception): pass
+
 logging.basicConfig(
         level=logging.DEBUG,
         format="%(asctime)s - %(levelname)s - %(message)s",
@@ -197,10 +199,9 @@ def to_bits(timestamps, **kwargs):
                 bit_register = ''
 
             else:
-                if debug:
-                    logger.debug(f"Last 10 diffs: {diffs[-10:]}")
-                    logger.debug(f"Last 5 bits: {bits[-5:]}")
-                    logger.debug(f"Bit register: {bit_register}")
+                logger.debug(f"Last 10 diffs: {diffs[-10:]}")
+                logger.debug(f"Last 5 bits: {bits[-5:]}")
+                logger.debug(f"Bit register: {bit_register}")
                 raise DecodeError(f"Mismatched half bits! {packet}")
 
 
@@ -210,55 +211,186 @@ def to_bits(timestamps, **kwargs):
             logger.debug(f"Edge duration: {edge_duration}")
             logger.debug(f"Len bits: {len(bits)}")
 
-    bits += '1'
+    # Two bits lost on each idle: 
+    #   the half bit currently loaded
+    #   and the next edge that triggers
+    #   the bit register flushing.
+    bits += '11'
 
     return bits
 
+def _trim_header(header_block):
+    """
+    Parses header block exclusive info
+    Input:
+        header_block: list - Header data in bytes
+    Output:
+        ret: dict - Parsed data
+    Raises:
+        DecodeError - if a step fails
+    """
 
-def to_text(block, debug=False):
-    header, block = block.split('0',1)
-    sync_byte, block = block[:8], block[8:]
-    file_id, block = block[:8], block[:]
-    footer, block = block[-32:], block[:-32]
-    crc, block = block[-16:], block[:]
+    full_header_block = header_block.copy()
 
+    file_encodings = {
+            "0x00":"Raw",
+            "0x20":"Protected",
+            "0x40":"ASCII",
+            "0x80":"Tokenized",
+            }
+
+    file_types = {
+            "0xa5":"Text",
+            }
+
+
+    file_id = full_header_block.pop(0)
+    typ = file_types[file_id]
+    logger.debug(f"File type: {typ}")
+
+    if file_id != "0xa5":
+        raise DecodeError(f"Unknown file ID: {file_id}! f"
+                          f"Cannot decode this file type!")
+
+    file_name_bytes = [full_header_block.pop(0) for _ in range(8)]
+    fn_chars = [chr(int(b,16)) for b in file_name_bytes]
+    fn = ''.join(fn_chars).strip()
+    logger.debug(f"File name: {fn}")
+
+    encoding = full_header_block.pop(0)
+    enc = file_encodings[encoding]
+    logger.debug(f"Encoding: {encoding} => {enc}")
+
+    file_size = [full_header_block.pop(0) for _ in range(2)]
+    fs = ''.join([b.removeprefix('0x') for b in file_size])
+    load_offset = [full_header_block.pop(0) for _ in range(2)]
+
+
+    load_seg = [full_header_block.pop(0) for _ in range(2)]
+    reserved = full_header_block.pop(0)
+
+    ret = {
+            'file_encoding': enc,
+            'load_offset': load_offset,
+            'load_seg': load_seg,
+            'reserved': reserved,
+            'file_name': fn,
+            'file_size': file_size,
+            'file_type': typ,
+            }
+
+    return ret
+
+def decode_data_bytes(block):
+    """
+    Decodes text and calculates CRC
+    Input:
+        block: list - Data bytes
+    Output:
+        ret: dict - Data bytes, Final CRC, CRC-Pass/Fail
+    """
     bytes_out = ''
+    crc = block[-2]
 
-    def update_crc(rem_in: int, byte_in: int) -> int:
-        m = ((rem_in >> 8) ^ byte_in) & 0xFF
-        m ^= m >> 4
-        return ((rem_in << 8) ^ (m << 12) ^ (m << 5) ^ m) & 0xFFFF
-
-    
     rem = 0xFFFF
-    for i in range(0, len(block), 8):
-        byte = int(block[i:i+8],2)
-        #if 1 < byte < 128:
-        if i > 7 and i < 2032:
+    for byte in block:
+        byte = int(byte,16)
+        if 31 < byte < 128:
             bytes_out += chr(byte)
-        #else: print('foo!')
-
-            print(byte,end=":")
-            print(repr(chr(byte)),end=", ")
-            if i % (8*8) == 0: print()
-        #input()
-
         rem = update_crc(rem, byte)
 
-    print(flush=True)
-    checksum = hex(rem)
+    ret = {
+            'data_bytes': bytes_out,
+            'crc': hex(rem),
+            'crc_pass': hex(rem) == '0x1d0f',
+            }
 
-    if debug:
-        logger.debug(f"Sync:")
-        logger.debug(f" sync byte == 0x16: {hex(int(sync_byte,2)) == '0x16'}")
-        logger.debug(f" file id == 0xa5: {hex(int(file_id,2))}")
-        logger.debug(f"Footer:")
-        logger.debug(f" len = 32: {len(footer) == 32}")
-        logger.debug(f" all 1s: {not ('0' in footer)}")
-        logger.debug(f"CRC:")
-        logger.debug(f" CRC == 0x1d0f: {checksum == '0x1d0f'}")
+    return ret
 
-    return bytes_out[:-2]
+
+def update_crc(rem_in: int, byte_in: int) -> int:
+    """
+    Do some bit math to calculate running CRC
+    Input:
+        rem_in: int - Previous remainder
+        byte_in: int - Byte to treat
+    Output:
+        rem_out: int - Updated remainder
+        
+    """
+    m = ((rem_in >> 8) ^ byte_in) & 0xFF
+    m ^= m >> 4
+    rem_out = ((rem_in << 8) ^ (m << 12) ^ (m << 5) ^ m) & 0xFFFF
+    return rem_out
+
+
+def trim_block(block):
+    """
+    Strips header and footer, also checks sync byte
+    Input:
+        block: str - Data block in **bit** form
+    Output:
+        block: list - Data block in **bytes** form
+            with header, footer, and sync byte stripped
+    Raises:
+        DecodeError - if sync step fails
+    """
+    header, block = block.split('0',1)
+
+    if len(header) < 2000:
+        logger.warning(f"Short header: {len(header)}. Data may be lost!")
+
+    bytes_block = []
+    for i in range(0, len(block), 8):
+        bits = block[i:i+8]
+        byte = hex(int(bits,2))
+        bytes_block.append(byte)
+
+    sync_byte = bytes_block.pop(0)
+    if sync_byte != "0x16":
+        raise DecodeError(
+                f"Sync byte failed: {sync_byte}!"
+                f" Cannot decode w/o sync byte!")
+
+    footer, bytes_block = bytes_block[-4:], bytes_block[:-4]
+    for byte in footer:
+        if byte != '0xff':
+            logger.warning(
+                    f"Footer not solid!"
+                    f"Further data may be corrupted! Footer: {footer}")
+    return bytes_block
+
+
+def to_text(bits, debug=False):
+    """
+    Translates both file blocks
+    Input:
+        bits: str - All file bits
+        debug: bool - Emit debug logging
+    Output:
+        ret: dict - Header data and file data
+    Raises:
+        DecodeError - if a step fails
+    """
+    b1, b2 = bits.strip().split('\n')
+
+    block1 = trim_block(b1)
+    block2 = trim_block(b2)
+
+    header_data = _trim_header(block1)
+    header = decode_data_bytes(block1)
+
+    header_data |= header 
+
+    data = decode_data_bytes(block2)
+    ret = {
+            'header_data': header_data,
+            'header': header,
+            'data': data,
+            }
+
+    return ret
+
 
 def _save_to_file(file_path, data):
     """

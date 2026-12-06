@@ -20,6 +20,21 @@ def cmd_write(args: argparse.Namespace) -> None:
     io.write(args.text, emu=pcjr_emu)
 
 
+@contextmanager
+def pcjr_emu():
+    """
+    Build and tear down pycjr
+    Output:
+        PCjrEmulator object
+    """
+    try:
+        pcjr = PCjrEmulator()
+        pcjr.connect()
+        yield pcjr
+    finally:
+        pcjr.close()
+
+
 def cmd_save(args: argparse.Namespace) -> None:
     name = args.file.upper()[:8]
     logger.info(f"[save] Arming capture (stage={args.stage}) -> sending 'SAVE \"{name}\", A'")
@@ -28,8 +43,8 @@ def cmd_save(args: argparse.Namespace) -> None:
     pcjr = pcjr_emu()
     raw_data = io.save(args.file, emu=pcjr_emu)
     return raw_data
-
 # --- Basic --- #
+
 
 # --- Debug --- #
 def cmd_to_bits(args: argparse.Namespace) -> None:
@@ -43,11 +58,18 @@ def cmd_to_bits(args: argparse.Namespace) -> None:
     bits = io.to_bits(ts, debug=False)
     return bits
 
+
 def cmd_data(args: argparse.Namespace) -> None:
     out = args.output or args.input.with_suffix(".txt")
     logger.info(f"[data] Extracting data {args.input} -> {out}")
+    with open(args.input, 'r') as f:
+        bits = f.read()
+    ret = io.to_text(bits, debug=True)
+    return ret['header_data'], ret['header'], ret['data']
 # --- Debug --- #
 
+
+# --- Parser --- #
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="pin_watcher.py",
@@ -80,20 +102,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_data.set_defaults(func=cmd_data)
 
     return parser
-
-@contextmanager
-def pcjr_emu():
-    """
-    Build and tear down pycjr
-    Output:
-        PCjrEmulator object
-    """
-    try:
-        pcjr = PCjrEmulator()
-        pcjr.connect()
-        yield pcjr
-    finally:
-        pcjr.close()
+# --- Parser --- #
 
 
 def main() -> None:
