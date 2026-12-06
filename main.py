@@ -21,23 +21,22 @@ def cmd_write(args: argparse.Namespace) -> None:
 
 def cmd_save(args: argparse.Namespace) -> None:
     name = args.file.upper()[:8]
-    logger.info(f"[save] Arming capture (raw={args.raw}) -> sending 'SAVE \"{name}\", A'")
-    ext = 'raw' if args.raw else 'txt'
-    logger.info(f"[save] Writing output to {args.file}.{ext}")
+    logger.info(f"[save] Arming capture (stage={args.stage}) -> sending 'SAVE \"{name}\", A'")
+    logger.info(f"[save] Writing output to {args.file}.{args.stage}")
 
     pcjr = pcjr_emu()
-    raw_data = io.save(args.file, args.raw, emu=pcjr_emu)
+    raw_data = io.save(args.file, emu=pcjr_emu)
     return raw_data
 
 # --- Basic --- #
 
 # --- Debug --- #
-def data_pipeline(args, data, stage=None):
-    if stage is None:
-        stage = 'txt'
+def data_pipeline(args, data):
+    stage = args.stage or 'txt'
 
+    logger.debug(f"Stage: {stage}")
     if stage == 'raw':
-        io._save_raw(data)
+        io._save_raw(args.file, data)
         return
 
 
@@ -73,7 +72,7 @@ def build_parser() -> argparse.ArgumentParser:
     # --- Save Interface ---
     p_save = subparsers.add_parser("save", help='Trigger SAVE "<file>", A and capture')
     p_save.add_argument("file", help="PCjr cassette filename (up to 8 chars)")
-    p_save.add_argument("--raw", action="store_true", help="Also save edge timestamps to <file>.raw")
+    p_save.add_argument("--stage", type=str, default=None, help="One of {raw|bits|header|data|text}")
     p_save.set_defaults(func=cmd_save)
 
     # --- Debug Interface ---
@@ -116,7 +115,7 @@ def main() -> None:
 
     if data is None: return
 
-    data_pipeline(args, data, stage)
+    data_pipeline(args, data)
 
 if __name__ == "__main__":
     main()

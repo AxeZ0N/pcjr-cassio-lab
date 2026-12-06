@@ -1,5 +1,6 @@
 import logging, threading, time
 from contextlib import contextmanager
+from pathlib import Path
 
 logging.basicConfig(
         level=logging.DEBUG,
@@ -10,14 +11,14 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 class CassIO:
-    def __init__(self):
+    def __init__(self, **kwargs):
         self.events = []
         self._state = "syncing"
         self._error = None
         self._done = threading.Event()
-        self.pin = 3
-        self.glitch_us = 40
-        self.idle_ms = 10
+        self.pin = kwargs.get('pin',3)
+        self.glitch_us = kwargs.get('glitch_us', 40)
+        self.idle_ms = kwargs.get('idle_ms', 500)
 
     def record(self, gpio, level, tick):
         import pigpio
@@ -95,7 +96,7 @@ def write(text: str, emu=None, **kwargs):
         pcjr.send_text(text)
 
 
-def save(file, raw, emu=None, **kwargs):
+def save(file, emu=None, **kwargs):
     """
     Input: 
         file: str - File name
@@ -112,17 +113,27 @@ def save(file, raw, emu=None, **kwargs):
     io = CassIO()
 
     events = None
+    logger.info(f"Writing command")
     with io.setup() as capture:
         time.sleep(0.5)
-        write(file, emu=emu)
+        write(payload, emu=emu)
+        time.sleep(0.5)
+        logger.info(f"Started recording")
         capture.wait()
 
     events = capture.events
     if not events: 
         logger.info(f"No events recorded in buffer!")
 
+    logger.info(f"Captured {len(events)} events.")
+
     return events
 
+def to_bits(raw_data):
+    return bits
+
+def _to_edges(raw_data):
+    return edges
 
 def _save_raw(file, events):
     """
@@ -134,6 +145,7 @@ def _save_raw(file, events):
         <file>.raw saved to disk
     """
 
+    logger.debug("Formatting raw events")
     file_path = f"{file}.raw"
     to_write = '\n'.join([f"{t},{l}" for t,l in events])
     _save_to_file(file_path, to_write)
