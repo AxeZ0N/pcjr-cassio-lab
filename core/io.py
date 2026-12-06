@@ -126,7 +126,7 @@ def save(file, emu=None, **kwargs):
         logger.info(f"No events recorded in buffer!")
 
     logger.info(f"Captured {len(events)} events.")
-    events_fmt = '\n'.join([(t,l) for t,l in events])
+    events_fmt = '\n'.join([f"{t},{l}" for t,l in events])
     print(events[:300])
     exit()
 
