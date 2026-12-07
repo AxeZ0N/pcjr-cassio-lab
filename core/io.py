@@ -61,6 +61,7 @@ class CassIO:
     def setup(self):
         import pigpio
         pi = pigpio.pi()
+        self.pi = pi
         if not pi.connected:
             raise RuntimeError("Run 'sudo pigpiod' first!")
 
@@ -70,17 +71,17 @@ class CassIO:
                      )
 
         try:
-            pi.set_mode(self.pin, pigpio.INPUT)
-            pi.set_glitch_filter(self.pin, self.glitch_us)
-            pi.set_watchdog(self.pin, self.idle_ms)
-            self.events.append((pigpio.get_current_tick(), pigpio.read(self.pin)))
-            pi.callback(self.pin, pigpio.EITHER_EDGE, self.record)
+            self.pi.set_mode(self.pin, pigpio.INPUT)
+            self.pi.set_glitch_filter(self.pin, self.glitch_us)
+            self.pi.set_watchdog(self.pin, self.idle_ms)
+            self.events.append((pi.get_current_tick(), pi.read(self.pin)))
+            self.pi.callback(self.pin, pigpio.EITHER_EDGE, self.record)
             yield self
 
         finally:
-            pi.set_watchdog(self.pin, 0)
-            pi.set_glitch_filter(self.pin, 0)
-            pi.stop()
+            self.pi.set_watchdog(self.pin, 0)
+            self.pi.set_glitch_filter(self.pin, 0)
+            self.pi.stop()
 
 
 def write(text: str, emu=None, **kwargs):
@@ -124,7 +125,7 @@ def save(file, emu=None, **kwargs):
         logger.info(f"Started recording")
         capture.wait()
 
-    capture.events.append((pigpio.get_current_tick(), pigpio.read(capture.pin)))
+    capture.events.append((capture.pi.get_current_tick(), capture.pi.read(capture.pin)))
     events = capture.events
     if not events: 
         logger.info(f"No events recorded in buffer!")
