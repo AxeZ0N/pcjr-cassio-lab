@@ -59,13 +59,33 @@ def cmd_to_bits(args: argparse.Namespace) -> None:
     return bits
 
 
+def cmd_header(args: argparse.Namespace) -> None:
+    out = args.output or args.input.with_suffix(".json")
+    logger.info(f"[header] Extracting header {args.input} -> {out}")
+    with open(args.input, 'r') as f:
+        bits = f.read().strip()
+    header, _ = bits.split('\n')
+    logger.info(f"Len header: {len(header)}")
+    header = io.trim_block(header)
+    ret = io._trim_header(header)
+    logger.info(f"Len header before decode: {len(header)}")
+    logger.info(f"First: {header[:10]}, Last: {header[-10:]}")
+    ret |= io.decode_data_bytes(header)
+    return ret.items()
+
+
 def cmd_data(args: argparse.Namespace) -> None:
     out = args.output or args.input.with_suffix(".txt")
     logger.info(f"[data] Extracting data {args.input} -> {out}")
     with open(args.input, 'r') as f:
-        bits = f.read()
-    ret = io.to_text(bits, debug=True)
-    return ret['header_data'], ret['header'], ret['data']
+        bits = f.read().strip()
+    _, data = bits.split('\n')
+    logger.info(f"Len data: {len(data)}")
+    data = io.trim_block(data)
+    logger.info(f"Len data before decode: {len(data)}")
+    logger.info(f"First: {data[:10]}, Last: {data[-10:]}")
+    ret = io.decode_data_bytes(data)
+    return ret.items()
 # --- Debug --- #
 
 
@@ -100,6 +120,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_data.add_argument("input", type=Path, help="Input .bits file")
     p_data.add_argument("-o", "--output", type=Path, help="Output .txt file (default: <input>.txt)")
     p_data.set_defaults(func=cmd_data)
+
+    p_hdr = subparsers.add_parser("header", help="Parse header stream from <file>.bits to JSON")
+    p_hdr.add_argument("input", type=Path, help="Input .bits file")
+    p_hdr.add_argument("-o", "--output", type=Path, help="Output .json file (default: <input>.json)")
+    p_hdr.set_defaults(func=cmd_header)
 
     return parser
 # --- Parser --- #
