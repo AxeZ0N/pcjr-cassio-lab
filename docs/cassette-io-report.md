@@ -1091,11 +1091,11 @@ follows" or *count + 1* for the last record [EXT].
 **Bench observation (ASCII data records).** Each data record repeats the BIOS
 framing: 2048 one bits, the `0` bit, and the `16h` sync byte. In ASCII mode
 the byte immediately after the sync byte is the actual payload size for that
-record; the record is padded to 256 bytes. This refines the `[EXT]` chain rule
-above: the first payload byte is a size, not an undifferentiated
-`00h`/count+1 marker. The exact off-by-one convention (`count` versus
-`count + 1`) still needs the GW-BASIC source diff. [HW] for the size byte and
-padding; [EXT] for the chain rule.
+record; the record is padded to 256 bytes. This is [HW], but it is not yet
+reconciled with the `[EXT]` chain rule above (`00h` for more follows,
+count+1 for the last record): a size byte in every record and a `00h` marker
+cannot both be the first payload byte. The GW-BASIC source diff must settle
+that. [HW] for the size byte and padding; [EXT] for the chain rule.
 
 **Bench observation (inter-record gap).** Consecutive data records are
 separated by an interval in which the motor relay opens and closes again.
