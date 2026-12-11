@@ -18,9 +18,9 @@ saved BASIC program.
   interface circuit has been tested.
 - It does not claim the PCjr's on-tape CAS1/BASIC container has been confirmed on
   a PCjr. The header table in §9.2 is reconstructed from external sources and
-  is proven on the IBM 5150, not on the PCjr; the ASCII record size byte is the
-  one part confirmed on the PCjr (§9.2). The corpus documents the BIOS
-  block transport but not the BASIC file header.
+  is proven on the IBM 5150, not on the PCjr; the `SAVE "name",A` record size
+  byte and zeroed header fields are the parts confirmed on the PCjr (§9.2).
+  The corpus documents the BIOS block transport but not the BASIC file header.
 - It does not claim the exact wrap-switch topology. The manual describes the
   behaviour; the schematic shows the parts, but the contact mapping is not
   legible enough to assert.
@@ -1034,7 +1034,7 @@ The BIOS block format in §4.4 is the transport. BASIC uses it through
 - The type letters are documented: `B` = BASIC internal, `P` = protected
   BASIC internal, `A` = BASIC ASCII, `M` = memory image, `D` = data
   [DOC] BR p.185, p.30. The corpus gives the letters but not their encoding;
-  §9.2 supplies the encoding.
+  §9.2 supplies the one value confirmed on the PCjr and lists the candidates.
 
 ### 9.2 The header: not in the corpus, but documented outside it
 
@@ -1070,31 +1070,42 @@ then the data. Only the first 16 bytes of the header are significant.
 | `0Eh` | 2 | load offset, little-endian |
 | `10h` | 1 | `00h` |
 | `11h` | 239 | filler, `01h` |
-| — | 2 | CRC over the block, most-significant byte first |
+| — | 2 | CRC over the block; orientation not confirmed |
 
-The type byte is the on-tape encoding of the letters §9.1 lists:
+Byte order inside the multi-byte fields is not independently confirmed: at
+least one header field is LSB-first, but this report does not assert the
+order of every field. The CRC bytes' orientation is likewise unknown. The
+bench update reads the CRC bytes verbatim, so a replay should copy them as
+captured rather than recompute them.
 
-| Value | Letter | Written by |
-|---|---|---|
-| `80h` | `.B` | `SAVE` (tokenized BASIC) |
-| `40h` | `.A` | `SAVE ,A` (ASCII listing) |
-| `20h` | `.P` | `SAVE ,P` (protected tokenized) |
-| `01h` | `.M` | `BSAVE` (memory image) |
-| `00h` | `.D` | `OPEN "O",…` (data file) |
+The type byte selects the file format. Only one value is confirmed:
 
-Payload framing differs by type. A binary file is exactly two records: header,
-then one data record. ASCII and data files are a **chain** of records, each
-with its own leader and CRC, where byte 0 of each record is `00h` for "more
-follows" or *count + 1* for the last record [EXT].
+| Value | Status |
+|---|---|
+| `40h` | **Confirmed:** ASCII listing (`SAVE "name",A`) |
+| `00h` | Candidate — guessed binary |
+| `20h` | Candidate — guessed protected |
+| `80h` | Candidate — guessed tokenized BASIC |
+| `01h` | 5150-derived `.M` memory image; not confirmed on the PCjr |
+| `02h` | Possible — another protected type; not confirmed |
 
-**Bench observation (ASCII data records).** Each data record repeats the BIOS
-framing: 2048 one bits, the `0` bit, and the `16h` sync byte. In ASCII mode
-the byte immediately after the sync byte is the actual payload size for that
-record; the record is padded to 256 bytes. This is [HW], but it is not yet
-reconciled with the `[EXT]` chain rule above (`00h` for more follows,
-count+1 for the last record): a size byte in every record and a `00h` marker
-cannot both be the first payload byte. The GW-BASIC source diff must settle
-that. [HW] for the size byte and padding; [EXT] for the chain rule.
+The PCjr BASIC source, not this report, is the authority for the remaining
+values. The letters in §9.1 come from the manuals; their byte encoding other
+than `40h` is unconfirmed.
+
+Payload framing differs by type. A binary file is exactly two records:
+header, then one data record. ASCII and data files are a **chain** of
+records, each with its own leader and CRC; the record-chain marker rule in
+the 5150-derived sources (`00h` for "more follows", count+1 for the last) is
+[EXT] and unconfirmed on the PCjr.
+
+**Bench observation (`SAVE "name",A`).** Each data record repeats the BIOS
+framing: 2048 one bits, the `0` bit, and the `16h` sync byte. The byte
+immediately after the sync byte is the actual payload size for that record;
+the record is padded to 256 bytes. In ASCII mode the header's data-length,
+segment, and offset fields are all `00h`. This is confirmed only for ASCII
+`SAVE`; other formats (binary, protected, tokenized, data) are not confirmed
+on the PCjr. [HW] for ASCII; [EXT]/[UNVERIFIED] for the rest.
 
 **Bench observation (inter-block gap).** Every block is separated from the
 next by an interval in which the motor relay opens and closes again:
@@ -1116,12 +1127,14 @@ The two sources agree on every field; they disagree only in coverage, since
 the tool exercises `01h` and `40h` and leaves the `80h`/`20h` bits to the
 wiki.
 
-**Partial PCjr confirmation.** The bench capture confirms the ASCII record
-size byte and the 256-byte padding; the header fields and type-byte values
-remain 5150-derived.
+**Partial PCjr confirmation.** The bench capture confirms, for
+`SAVE "name",A`, the record size byte, the 256-byte padding, and the
+all-zero data-length/segment/offset header fields. The header layout itself
+and the type-byte values for other formats remain 5150-derived.
 
-**Do not treat this as PCjr-verified.** Every hardware confirmation above is
-on a 5150. The PCjr's Cassette BASIC is the same interpreter family and its
+**Do not treat the rest as PCjr-verified.** Every hardware confirmation above
+except the ASCII `SAVE` observations is on a 5150. The PCjr's Cassette BASIC
+is the same interpreter family and its
 BIOS cassette code is the same algorithm, so the layout is expected to be
 identical, but that is [INFERRED], not [DOC]. Two ways to close it:
 
@@ -1441,7 +1454,7 @@ scope trace that “looks right” is not a confirmation. In particular:
 | 2 | Is the read stage's hysteresis really ~62 mV at pin 3? | Derived from R51/R55 and an assumed 3.5 V output swing; could be ~140 mV if the output uses the −6 V rail. | Measure the comparator transfer curve. |
 | 3 | Is the block diagram's “18 Ohm” a typo for 18 kΩ? | Schematic says R55 = 18 kΩ; block diagram says 18 Ohm. | Trust the schematic; confirm by measurement if building a model. |
 | 4 | What is the exact wrap topology? | Prose says output-to-input when motor off; POST proves the behaviour; schematic contact mapping is not legible. | Trace sheet 9 at higher resolution or measure continuity in both relay states. |
-| 5 | What is the CAS1/BASIC header layout? | The table is [EXT] and proven on the 5150. The ASCII record size byte is [HW] on the PCjr; the rest is not. | Capture a real PCjr `SAVE` with known content and diff block 0. |
+| 5 | What is the CAS1/BASIC header layout? | The table is [EXT] and proven on the 5150. On the PCjr, only `SAVE "name",A` is confirmed: its size byte, padding, and zeroed header fields. The type mapping other than `40h` and the CRC orientation are unknown. | Capture a real PCjr `SAVE` with known content for each format and diff block 0. |
 | 6 | What is the PCjr's exact timer clock? | 1.19 MHz (TR §2-85) vs 1.1925 MHz (TR §2-35). | Measure the leader period; the 0.2% difference is negligible. |
 | 7 | Does `MOTOR_ON` work if PB4=1? | No: the relay is disabled. The BIOS does not clear PB4. | Deliberately set PB4=1, call `INT 15h` AH=0, observe. |
 | 8 | Is A03 usable as a production tap? | 0.075 V, ~148 Ω; needs a low-offset comparator or gain. | Compare A03 and B02 captures on the bench. |
@@ -1543,7 +1556,8 @@ scope trace that “looks right” is not a confirmation. In particular:
 - The **CAS1/BASIC header is not in the corpus**, but it is documented
   elsewhere and reproduced in §9.2: `A5h`, 8-char name, type byte, size,
   segment, offset. It is proven on the 5150, not yet on the PCjr, except for
-  the ASCII record size byte. The first
+  the `SAVE "name",A` size byte, padding, and zeroed header fields. Only
+  `40h` is a confirmed type value. The first
   milestone should still be capture-and-replay of a real `SAVE`, not synthesis
   from a text file.
 - The main non-obvious risks are **PB4** (the BIOS does not clear it), the
