@@ -1097,12 +1097,15 @@ count+1 for the last record): a size byte in every record and a `00h` marker
 cannot both be the first payload byte. The GW-BASIC source diff must settle
 that. [HW] for the size byte and padding; [EXT] for the chain rule.
 
-**Bench observation (inter-record gap).** Consecutive data records are
-separated by an interval in which the motor relay opens and closes again.
-The logic-level gap was reported as ≈45 ms, with ≈5 ms of silence; those two
-numbers conflict, and the effect on a real tape (winding down and back up) is
-unknown. Preserve the captured gap when replaying; do not synthesize a
-length. [HW] for the relay toggle; [UNVERIFIED] for the duration. See §12.
+**Bench observation (inter-block gap).** Every block is separated from the
+next by an interval in which the motor relay opens and closes again:
+`header → gap → data → gap → data …`. The raw capture measures roughly
+45,000 µs at the logic level. A remembered 5 ms (possibly 0.5 ms)
+specification is unconfirmed and is not asserted here. On a real tape the
+gap presumably lets the transport coast down and spin back up, but that
+behaviour is unmeasured. Preserve the captured gap when replaying; do not
+synthesize a length. [HW] for the relay toggle and the ≈45 ms;
+[UNVERIFIED] for the specification and the tape behaviour. See §12.
 
 **Provenance.** The table is given by the *Just Solve the File Format
 Problem* wiki entry "IBM PC data cassette", which cites the IBM 5150 Technical
@@ -1141,7 +1144,7 @@ opaque:
    boundaries, or store the raw edge timestamps. Compare block 0 with the
    §9.2 layout — that comparison is the PCjr confirmation.
 3. Replay the same byte stream to A02 (write side), preserving the leader,
-   sync, blocks, CRC, trailer, and the inter-record motor gap.
+   sync, blocks, CRC, trailer, and the inter-block motor gap.
 4. On the PCjr, `LOAD "CAS1:TEST"` and verify the program is identical.
 
 This exercises the read path, the write path, the BIOS framing, the CRC, and
@@ -1380,6 +1383,7 @@ Do these in order. Stop if a step disagrees; do not “fix” it by assumption.
      - leader ≈ 2.048 s of 1 kHz square wave (1.0 ms period);
      - a 0.5 ms sync bit, then the `16h` byte pattern;
      - 256-byte blocks with 2 CRC bytes;
+     - an inter-block gap of ≈45,000 µs, with the relay opening and closing;
      - trailer ≈ 32 ms of 1 kHz.
    - Measure the actual bit periods at both taps. Expected: 992.9 µs and
      496.4 µs; the PCjr's crystal and the divider's RC will shift them
@@ -1440,7 +1444,7 @@ scope trace that “looks right” is not a confirmation. In particular:
 | 8 | Is A03 usable as a production tap? | 0.075 V, ~148 Ω; needs a low-offset comparator or gain. | Compare A03 and B02 captures on the bench. |
 | 9 | Does the Pi's 3.3 V GPIO, attenuated to 0.8 V, reliably drive A02? | Derived margin 1.5–3.3× the estimated hysteresis; untested. | Scope A02 and run a `LOAD`. |
 | 10 | Does the PCjr's leader search tolerate a replay that starts mid-leader? | Unknown; preserve the full 2.048 s leader. | Test with shortened leaders only after the full-leader case works. |
-| 11 | How long is the inter-record motor gap, and at what level? | Bench saw the relay toggle between data records; reported as ≈45 ms at the logic level and ≈5 ms of silence. It is also unclear whether the gap is between BASIC records (separate BIOS calls) or between 256-byte blocks inside one call. | Re-capture one boundary at 1 µs resolution, measure A04–B03 and B02, and label the BASIC record boundary. |
+| 11 | How long is the gap between blocks, and what does it do on tape? | Bench sees the relay open and close between every block; the capture measures ≈45,000 µs. A remembered 5 ms (or 0.5 ms) specification is unconfirmed, and the tape's coast-down/spin-up is unmeasured. | Re-capture one block boundary at 1 µs resolution with A04–B03 and B02; compare against a real transport recording. |
 | 12 | What is the read shifter's residual rise/fall asymmetry? | A slower build showed ≈32 µs. The current shifter changes one edge time and is reported as "still about 32 µs", but that may mean one edge, not the imbalance. | Scope both edges at B02 and V_out with one probe; record 10–90% times. |
 | 13 | Which node does the 10 µF coupling cap drive? | The parts list says (+) to Q2b; the sketch shows it at Q1b. The 1.7 kΩ/9.4 Hz figures assume the Q2b divider. | Trace the built board or measure the cap's node, then redraw R3a. |
 
