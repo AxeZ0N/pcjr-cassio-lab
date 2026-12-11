@@ -228,7 +228,7 @@ measure it.
 - A03: `150 ∥ (3.9k + 4.7k + 1.2k) = 148 Ω` [DERIVED]
 
 The schematic also places a 0.01 µF capacitor from each tap to ground
-(C7 on B02, C28 on A03) [SCH] B-11/p.509. Those capacitors were not drawn on
+(C7 on B02, C24 on A03) [SCH] B-11/p.509. Those capacitors were not drawn on
 the block diagram. Their effect is an RC low-pass:
 
 - B02: `τ = 1.16k × 0.01µ = 11.6 µs`; 10–90% rise ≈ 25 µs. [DERIVED]
