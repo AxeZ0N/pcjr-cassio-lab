@@ -966,16 +966,16 @@ A safe starting point:
 ```text
 Pi GPIO (3.3 V) ── 1 µF ── 10k ──┬── A02
                                   │
-                                 2.2k
+                                 3.3k   (2.2k fallback)
                                   │
                                  GND
 ```
 
-This gives about `3.3 × 2.2 / 12.2 = 0.595 V` peak at A02, which the PCjr's
-2:1 attenuator turns into ~0.30 V at the comparator. Against the 124 mV
-low-swing hysteresis estimate that is a 2.4× margin; against the 280 mV
-full-swing estimate it is marginal. [DERIVED] Because the hysteresis is not
-yet measured, start with the larger **10k/3.3k** divider
+The 10k/2.2k fallback gives about `3.3 × 2.2 / 12.2 = 0.595 V` peak at A02,
+which the PCjr's 2:1 attenuator turns into ~0.30 V at the comparator. Against
+the 124 mV low-swing hysteresis estimate that is a 2.4× margin; against the
+280 mV full-swing estimate it is marginal. [DERIVED] Because the hysteresis is
+not yet measured, start with the larger **10k/3.3k** divider
 (`3.3 × 3.3 / 13.3 = 0.82 V` at A02, ~0.41 V at the comparator), which
 covers both estimates, and reduce it only if the PCjr's input stage
 misbehaves. Scope A02 and the PCjr's response and adjust from data, not from
