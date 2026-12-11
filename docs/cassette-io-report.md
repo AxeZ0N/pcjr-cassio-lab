@@ -1198,13 +1198,14 @@ negligible against 250 µs half-bits.
 **R3a — Discrete level shifter (built, current).**
 The read front end now running on the bench is not a comparator. It is an
 AC-coupled, inverting, Darlington-assisted common-emitter shifter on B02
-(AUX DATA OUT): 0.678 Vpp in, 3.3 V / 0 V logic out.
+(AUX DATA OUT): 0.678 Vpp in, 3.3 V / 0 V logic out. Q1 is the first
+(helper) stage; Q2 is the final output stage.
 
 ```text
-B02 ── C_in 10 µF ── Q1/Q2 pair
+B02 (V_in) ── C_in 10 µF (− to B02, + to Q2b)
+Q1b ── R1 1 MΩ ── +3.3 V
 Q1c ── +3.3 V
 Q1e ── Q2b
-Q1b ── R1 1 MΩ ── +3.3 V
 Q2b ── R2 5.1 kΩ ── +3.3 V
 Q2b ── R3 5.1 kΩ ── GND
 Q2b ── R4 5.1 kΩ ── GND      (R3 ∥ R4 = 2.55 kΩ)
@@ -1213,7 +1214,11 @@ Q2c ── V_out ── Pi GPIO
 Pi pull-up 1.8 kΩ to +3.3 V
 ```
 
-Q1 and Q2 are S8050 NPN. The divider biases Q2b at
+Q1 and Q2 are S8050 NPN. The coupling cap lands on the **Q2b** node, which
+Q1's emitter also drives: Q1's base is biased through R1, its collector sits
+at 3.3 V, and its emitter follows into Q2b. Q2 is the output transistor —
+base at Q2b, emitter through the 100 Ω R5 to ground, collector at V_out.
+The divider biases Q2b at
 `3.3 × 2.55 / (5.1 + 2.55) = 1.10 V`; the divider's Thevenin resistance is
 1.7 kΩ, so a 10 µF coupling cap gives a 9.4 Hz high-pass. Q1's 1 MΩ base
 bias keeps it off when the input swings negative, preventing base clamping.
@@ -1223,8 +1228,7 @@ sampled level in software, or ignore polarity because the decoder measures
 periods.
 
 [HW] built and running; [DERIVED] for the bias, impedance, and corner. The
-bench description is not explicit about which side of Q1 the coupling cap
-lands on; see §12.
+cap node and the Q1/Q2 roles were confirmed against the built board.
 
 **R4 — Gain stage + comparator/ADC.**
 A non-inverting amplifier (e.g., MCP6002, rail-to-rail, ×5) boosts A03's
@@ -1444,7 +1448,6 @@ scope trace that “looks right” is not a confirmation. In particular:
 | 9 | Does the Pi's 3.3 V GPIO, attenuated to 0.8 V, reliably drive A02? | Derived margin 1.5–3.3× the estimated hysteresis; untested. | Scope A02 and run a `LOAD`. |
 | 10 | Does the PCjr's leader search tolerate a replay that starts mid-leader? | Unknown; preserve the full 2.048 s leader. | Test with shortened leaders only after the full-leader case works. |
 | 11 | How long is the gap between blocks, and what does it do on tape? | Bench sees the relay open and close between every block; the capture measures ≈45,000 µs. A remembered 5 ms (or 0.5 ms) specification is unconfirmed, and the tape's coast-down/spin-up is unmeasured. | Re-capture one block boundary at 1 µs resolution with A04–B03 and B02; compare against a real transport recording. |
-| 13 | Which node does the 10 µF coupling cap drive? | The parts list says (+) to Q2b; the sketch shows it at Q1b. The 1.7 kΩ/9.4 Hz figures assume the Q2b divider. | Trace the built board or measure the cap's node, then redraw R3a. |
 
 ---
 
