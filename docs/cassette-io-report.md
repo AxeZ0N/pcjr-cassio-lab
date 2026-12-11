@@ -17,8 +17,9 @@ saved BASIC program.
 - Except for the read shifter tagged [HW] in §10.1, it does not claim any
   interface circuit has been tested.
 - It does not claim the PCjr's on-tape CAS1/BASIC container has been confirmed on
-  a PCjr. The header layout in §9.2 is reconstructed from external sources and
-  is proven on the IBM 5150, not on the PCjr. The corpus documents the BIOS
+  a PCjr. The header table in §9.2 is reconstructed from external sources and
+  is proven on the IBM 5150, not on the PCjr; the ASCII record size byte is the
+  one part confirmed on the PCjr (§9.2). The corpus documents the BIOS
   block transport but not the BASIC file header.
 - It does not claim the exact wrap-switch topology. The manual describes the
   behaviour; the schematic shows the parts, but the contact mapping is not
@@ -1113,6 +1114,10 @@ The two sources agree on every field; they disagree only in coverage, since
 the tool exercises `01h` and `40h` and leaves the `80h`/`20h` bits to the
 wiki.
 
+**Partial PCjr confirmation.** The bench capture confirms the ASCII record
+size byte and the 256-byte padding; the header fields and type-byte values
+remain 5150-derived.
+
 **Do not treat this as PCjr-verified.** Every hardware confirmation above is
 on a 5150. The PCjr's Cassette BASIC is the same interpreter family and its
 BIOS cassette code is the same algorithm, so the layout is expected to be
@@ -1429,7 +1434,7 @@ scope trace that “looks right” is not a confirmation. In particular:
 | 2 | Is the read stage's hysteresis really ~62 mV at pin 3? | Derived from R51/R55 and an assumed 3.5 V output swing; could be ~140 mV if the output uses the −6 V rail. | Measure the comparator transfer curve. |
 | 3 | Is the block diagram's “18 Ohm” a typo for 18 kΩ? | Schematic says R55 = 18 kΩ; block diagram says 18 Ohm. | Trust the schematic; confirm by measurement if building a model. |
 | 4 | What is the exact wrap topology? | Prose says output-to-input when motor off; POST proves the behaviour; schematic contact mapping is not legible. | Trace sheet 9 at higher resolution or measure continuity in both relay states. |
-| 5 | What is the CAS1/BASIC header layout? | Known (§9.2), but proven on the 5150 only, not on a PCjr. | Capture a real PCjr `SAVE` with known content and diff block 0. |
+| 5 | What is the CAS1/BASIC header layout? | The table is [EXT] and proven on the 5150. The ASCII record size byte is [HW] on the PCjr; the rest is not. | Capture a real PCjr `SAVE` with known content and diff block 0. |
 | 6 | What is the PCjr's exact timer clock? | 1.19 MHz (TR §2-85) vs 1.1925 MHz (TR §2-35). | Measure the leader period; the 0.2% difference is negligible. |
 | 7 | Does `MOTOR_ON` work if PB4=1? | No: the relay is disabled. The BIOS does not clear PB4. | Deliberately set PB4=1, call `INT 15h` AH=0, observe. |
 | 8 | Is A03 usable as a production tap? | 0.075 V, ~148 Ω; needs a low-offset comparator or gain. | Compare A03 and B02 captures on the bench. |
@@ -1532,7 +1537,8 @@ scope trace that “looks right” is not a confirmation. In particular:
   CRC is standard CRC-16-CCITT with residue `1D0Fh`.
 - The **CAS1/BASIC header is not in the corpus**, but it is documented
   elsewhere and reproduced in §9.2: `A5h`, 8-char name, type byte, size,
-  segment, offset. It is proven on the 5150, not yet on the PCjr. The first
+  segment, offset. It is proven on the 5150, not yet on the PCjr, except for
+  the ASCII record size byte. The first
   milestone should still be capture-and-replay of a real `SAVE`, not synthesis
   from a text file.
 - The main non-obvious risks are **PB4** (the BIOS does not clear it), the
