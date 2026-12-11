@@ -39,7 +39,7 @@ saved BASIC program.
 | **[DERIVED]** | Arithmetic from DOC/CODE values; the calculation is shown. |
 | **[INFERRED]** | A conclusion from combining sources; the reasoning is shown and the claim is weaker than DOC/CODE. |
 | **[EXT]** | Documented outside this corpus. The source is named and linked, but it is not a page of the three books. |
-| **[HW]** | Observed on this lab's bench (built circuit or captured waveform); the claim names the point and the record. |
+| **[HW]** | Observed on this lab's bench (built circuit or captured waveform); the claim identifies the circuit or capture. |
 | **[UNVERIFIED]** | Not measured. Must be confirmed on the bench before being relied on. |
 
 Citation forms:
