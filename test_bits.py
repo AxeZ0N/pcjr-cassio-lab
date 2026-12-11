@@ -133,8 +133,8 @@ def parse_header_bytes(block):
     info = {
             'file_encoding': 1,
             'file_name': 8,
-            'file_size': 2,
             'file_type': 1,
+            'file_size': 2,
             'load_offset': 2,
             'load_seg': 2,
             'reserved': 1,
@@ -143,6 +143,7 @@ def parse_header_bytes(block):
     info2 = {}
     for k,v in info.items():
         data = [block.pop(0) for _ in range(v)]
+        print(k, data)
         info2[k] = data
 
     info2['file_size'] = ''.join([x[::-1] for x in info2['file_size']][::-1])
@@ -200,6 +201,14 @@ def more_bits(ts):
     print()
     print(f"Header info:")
     print(header_info)
+    for k,v in header_info.items():
+        print(k)
+        if isinstance(v, list):
+            print(len(v))
+            for x in v:
+                print(hex(int(x,2)))
+        else:
+            print(hex(int(v,2)))
     print()
 
     data = []

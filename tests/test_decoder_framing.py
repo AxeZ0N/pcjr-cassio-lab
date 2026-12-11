@@ -70,10 +70,11 @@ def test_parse_header_bytes_exact_fields_and_reversal() -> None:
     assert parsed["file_encoding"] == ["00000001"]
     assert parsed["file_name"] == [f"{i:08b}" for i in range(2, 10)]
     # Bytes 10 and 11 are indices 9 and 10 (1-based: 10, 11)
-    b10 = header_bytes[9]
-    b11 = header_bytes[10]
+    b10 = header_bytes[10]
+    b11 = header_bytes[11]
+    print(f"B10: {hex(int(b10,2))}, B11: {hex(int(b11,2))}")
     assert parsed["file_size"] == b11[::-1] + b10[::-1]
-    assert parsed["file_type"] == [header_bytes[11]]
+    assert parsed["file_type"] == [header_bytes[9]]
 
     # Bytes 13-14 (indices 12-13) -> load_offset; bytes 15-16 (indices 14-15) -> load_seg
     assert parsed["load_offset"] == header_bytes[13][::-1] + header_bytes[12][::-1]

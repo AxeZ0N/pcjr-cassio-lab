@@ -111,8 +111,8 @@ def parse_header_bytes(block: list[str]) -> dict[str, str | list[str]]:
     fields = {
         "file_encoding": 1,
         "file_name": 8,
-        "file_size": 2,
         "file_type": 1,
+        "file_size": 2,
         "load_offset": 2,
         "load_seg": 2,
         "reserved": 1,
