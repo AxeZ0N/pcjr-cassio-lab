@@ -1083,6 +1083,15 @@ then one data record. ASCII and data files are a **chain** of records, each
 with its own leader and CRC, where byte 0 of each record is `00h` for "more
 follows" or *count + 1* for the last record [EXT].
 
+**Bench observation (ASCII data records).** Each data record repeats the BIOS
+framing: 2048 one bits, the `0` bit, and the `16h` sync byte. In ASCII mode
+the byte immediately after the sync byte is the actual payload size for that
+record; the record is padded to 256 bytes. This refines the `[EXT]` chain rule
+above: the first payload byte is a size, not an undifferentiated
+`00h`/count+1 marker. The exact off-by-one convention (`count` versus
+`count + 1`) still needs the GW-BASIC source diff. [HW] for the size byte and
+padding; [EXT] for the chain rule.
+
 **Provenance.** The table is given by the *Just Solve the File Format
 Problem* wiki entry "IBM PC data cassette", which cites the IBM 5150 Technical
 Reference pp.5-106–5-107 and Brutman's waveform page. The same layout is
