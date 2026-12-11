@@ -1092,6 +1092,13 @@ above: the first payload byte is a size, not an undifferentiated
 `count + 1`) still needs the GW-BASIC source diff. [HW] for the size byte and
 padding; [EXT] for the chain rule.
 
+**Bench observation (inter-record gap).** Consecutive data records are
+separated by an interval in which the motor relay opens and closes again.
+The logic-level gap was reported as ≈45 ms, with ≈5 ms of silence; those two
+numbers conflict, and the effect on a real tape (winding down and back up) is
+unknown. Preserve the captured gap when replaying; do not synthesize a
+length. [HW] for the relay toggle; [UNVERIFIED] for the duration. See §12.
+
 **Provenance.** The table is given by the *Just Solve the File Format
 Problem* wiki entry "IBM PC data cassette", which cites the IBM 5150 Technical
 Reference pp.5-106–5-107 and Brutman's waveform page. The same layout is
@@ -1125,7 +1132,7 @@ opaque:
    boundaries, or store the raw edge timestamps. Compare block 0 with the
    §9.2 layout — that comparison is the PCjr confirmation.
 3. Replay the same byte stream to A02 (write side), preserving the leader,
-   sync, blocks, CRC, and trailer.
+   sync, blocks, CRC, trailer, and the inter-record motor gap.
 4. On the PCjr, `LOAD "CAS1:TEST"` and verify the program is identical.
 
 This exercises the read path, the write path, the BIOS framing, the CRC, and
@@ -1424,6 +1431,7 @@ scope trace that “looks right” is not a confirmation. In particular:
 | 8 | Is A03 usable as a production tap? | 0.075 V, ~148 Ω; needs a low-offset comparator or gain. | Compare A03 and B02 captures on the bench. |
 | 9 | Does the Pi's 3.3 V GPIO, attenuated to 0.8 V, reliably drive A02? | Derived margin 1.5–3.3× the estimated hysteresis; untested. | Scope A02 and run a `LOAD`. |
 | 10 | Does the PCjr's leader search tolerate a replay that starts mid-leader? | Unknown; preserve the full 2.048 s leader. | Test with shortened leaders only after the full-leader case works. |
+| 11 | How long is the inter-record motor gap? | Bench saw the relay toggle between data records; reported as ≈45 ms at the logic level and ≈5 ms of silence. The numbers conflict; the tape behaviour is unknown. | Re-capture one block boundary at 1 µs resolution and measure A04–B03 and B02 together. |
 
 ---
 
