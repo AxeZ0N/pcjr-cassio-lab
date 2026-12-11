@@ -385,8 +385,10 @@ The boot state is disputed:
 - The lab's empirical cold-boot note in `facts.md` (`relay_pb4_toggles`)
   says `OUT 97,20` produced no click and `OUT 97,4` clicked, and concludes
   “BIOS leaves PB4=1 at boot.” That observation is equally explained by
-  **PB3 = 1, PB4 = 0**: `20h = 0001 0100b` clears PB3 and sets PB4 (net:
-  still de-energized, no click), then `04h` clears PB4 (energize, click).
+  **PB3 = 1, PB4 = 0**: `OUT 97,20` (decimal 20 = `14h` = `0001 0100b`)
+  clears PB3 and sets PB4 (net: still de-energized, no click), then
+  `OUT 97,4` (decimal 4 = `04h` = `0000 0100b`) clears PB4 (energize,
+  click).
 
 The two readings cannot be distinguished without reading port 61h. Do that
 at boot (`PRINT INP(97)` in BASIC) and record the byte. [UNVERIFIED] Until
@@ -1296,11 +1298,11 @@ Do these in order. Stop if a step disagrees; do not “fix” it by assumption.
      record which it is. [UNVERIFIED]
 
 3. **Relay check.**
-   - `OUT 97,4` (PB4=0, PB3=0) should energize the relay; `OUT 97,20`
-     (PB4=1) should release it. Listen and, if possible, measure A04–B03
-     continuity. [UNVERIFIED]
-   - `OUT 97,12` (PB3=1, PB4=0) should release it (the lab's
-     `pb3_relay_gate` test). [UNVERIFIED]
+   - `OUT 97,4` (decimal 4 = `04h`: PB4=0, PB3=0) should energize the relay;
+     `OUT 97,20` (decimal 20 = `14h`: PB4=1) should release it. Listen and,
+     if possible, measure A04–B03 continuity. [UNVERIFIED]
+   - `OUT 97,12` (decimal 12 = `0Ch`: PB3=1, PB4=0) should release it (the
+     lab's `pb3_relay_gate` test). [UNVERIFIED]
 
 4. **Idle output levels.**
    - Scope A03 and B02 with the machine idle. Record the high and low
