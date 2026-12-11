@@ -1,9 +1,10 @@
 # PCjr cassette I/O — engineering report
 
-**Status:** research report. No circuit in this document has been built or
-measured. Every quantitative claim is tagged as documented, code-derived,
-derived arithmetic, inferred, or unverified. The bench appendix is a plan,
-not a record of results.
+**Status:** research report plus one bench-built read front end (§10.1
+R3a). Claims tagged [HW] have been observed on this lab's hardware; all
+other quantitative claims are tagged as documented, code-derived,
+derived arithmetic, inferred, or unverified. The bench appendix is a
+plan, not a record of results.
 
 **Scope:** how the IBM PCjr talks through its cassette connector (CAS1), in
 enough electrical and software detail to attach a Raspberry Pi Zero W over
@@ -13,7 +14,8 @@ saved BASIC program.
 
 **Non-goals and things this report does *not* claim:**
 
-- It does not claim any interface circuit has been tested.
+- Except for the read shifter tagged [HW] in §10.1, it does not claim any
+  interface circuit has been tested.
 - It does not claim the PCjr's on-tape CAS1/BASIC container has been confirmed on
   a PCjr. The header layout in §9.2 is reconstructed from external sources and
   is proven on the IBM 5150, not on the PCjr. The corpus documents the BIOS
@@ -36,6 +38,7 @@ saved BASIC program.
 | **[DERIVED]** | Arithmetic from DOC/CODE values; the calculation is shown. |
 | **[INFERRED]** | A conclusion from combining sources; the reasoning is shown and the claim is weaker than DOC/CODE. |
 | **[EXT]** | Documented outside this corpus. The source is named and linked, but it is not a page of the three books. |
+| **[HW]** | Observed on this lab's bench (built circuit or captured waveform); the claim names the point and the record. |
 | **[UNVERIFIED]** | Not measured. Must be confirmed on the bench before being relied on. |
 
 Citation forms:
