@@ -1207,7 +1207,8 @@ production tap, add a ×5 gain stage or use a low-offset comparator with a
 ### 10.2 Write side (Pi → PCjr)
 
 **W1 — Direct GPIO + AC coupling + attenuator (recommended first try).**
-Pi GPIO → 1 µF → 10k/3.3k divider → A02, with a 100 Ω series resistor.
+Pi GPIO → 1 µF → 10k/3.3k divider → A02. No series resistor: A02 is
+a 36 kΩ AC input, so a pad would only add a ~34 kHz pole.
 *Verdict:* simplest, likely sufficient. The PCjr's comparator hysteresis is
 estimated at 124–280 mV at the connector (unmeasured); 0.82 V peak gives
 ~0.41 V at the comparator, a 1.5–3.3× margin. The smaller 10k/2.2k divider
@@ -1235,7 +1236,7 @@ waveform unless used as a digital switch with a clean local supply.
 *Verdict:* not recommended for the signal path.
 
 **Write-side recommendation.** Start with **W1**: 3.3 V GPIO → 1 µF →
-10k/3.3k → A02, 100 Ω series. Verify the PCjr reads a captured block; drop
+10k/3.3k → A02. Verify the PCjr reads a captured block; drop
 to 10k/2.2k if the drive seems too large. If the PCjr is unreliable or if
 ground noise is a problem, move to W3 (buffer + transformer). Do not
 DC-couple.
