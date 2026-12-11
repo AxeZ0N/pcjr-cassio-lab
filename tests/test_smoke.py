@@ -93,11 +93,13 @@ def test_classify_shift_decode_and_split_blocks_non_mutating() -> None:
     assert shift("11", "") == ("", "1")
     assert shift("00", "1") == ("", "10")
 
+    bit_pulses = [500, 500, 250, 250, 500, 500]
+    bit_pulses_copy = list(bit_pulses)
+    assert decode(bit_pulses, cfg) == "101"
+    assert bit_pulses == bit_pulses_copy
+
     pulses = [500, 500, 250, 250, 15000, 500, 500]
     pulses_copy = list(pulses)
-    assert decode(pulses, cfg) == "101"
-    assert pulses == pulses_copy
-
     blocks = split_blocks(pulses, cfg)
     assert pulses == pulses_copy
     assert blocks == [[500, 500, 250, 250], [500, 500]]

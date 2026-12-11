@@ -197,6 +197,11 @@ def more_bits(ts):
 
     header_info = parse_header_bytes(bytes_1)
 
+    print()
+    print(f"Header info:")
+    print(header_info)
+    print()
+
     data = []
     for b in byte_blocks:
         footer_crc(b)
