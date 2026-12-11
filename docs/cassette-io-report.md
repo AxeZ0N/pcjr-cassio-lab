@@ -1248,13 +1248,15 @@ DC-couple.
 - Connect the Pi's ground to **A01 (LOGIC GND)**, not B04 (SHIELD GND).
   B04 may carry motor/CRT noise. [DOC] TR §2-41 p.67 for the pin names;
   [UNVERIFIED] for the noise claim, which is a layout expectation.
-- Add a 100 Ω–1 kΩ series resistor at every Pi input, and a 3.3 V Schottky
-  clamp (to 3.3 V and to GND) at the GPIO. The PCjr's output is low voltage,
-  but the relay and the CRT can inject spikes.
+- The built shifter (§10.1 R3a) already bounds the GPIO node: Q2 switches
+  against a 100 Ω emitter and the Pi's 1.8 kΩ pull-up sets the high level.
+  No extra 100 Ω–1 kΩ series resistor is needed at that output. For a
+  different front end, a series resistor is optional; a 3.3 V Schottky clamp
+  (to 3.3 V and to GND) is still cheap insurance against relay/CRT spikes.
 - Do not add a large capacitive load to A03/B02; the 0.01 µF caps already
   set the edge times. A comparator input (a few pF) is fine.
 - If the Pi is powered from the PCjr (e.g., USB), the grounds are common and
-  the series resistors/clamps are still worthwhile. If the Pi has its own
+  the clamp is still worthwhile. If the Pi has its own
   supply, check for ground potential differences before connecting A01.
 
 ---
