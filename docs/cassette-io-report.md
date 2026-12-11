@@ -76,13 +76,13 @@ WRITE (PCjr → recorder)
 READ (recorder → PCjr)
   A02 CASS AUDIO IN  →  0.047 µF  →  18k  →  LM358 comparator
       (1 MΩ positive feedback, 18k to ground, +5 V / −6 V rails)
-      →  18k  →  diode clamp  →  8255 PC4
+      →  18k R56  →  diode clamp  →  8255 PC4
 ```
 
 [DOC] TR §2-40 p.66 (block diagrams), §2-39 p.65; [CODE] BIOS 10439–10441
 (PC4 read), 10635–10636 (PC4 mask); [SCH] B-11/p.509 for the actual
 component values (R29 3.9k, R30 4.7k, R31 1.2k, R32 150 Ω; R51 1 MΩ,
-R53/R54/R55 18 kΩ, C31 0.047 µF).
+R53/R54/R55 18 kΩ, R56 18 kΩ, C31 0.047 µF).
 
 The BIOS transport is a block record:
 
@@ -264,7 +264,7 @@ A02 CASS AUDIO IN
   │                   │
  GND                  │
                       │
-                 LM358 pin 1 (out) ──► 18k ──► diode clamp ──► 8255 PC4
+                 LM358 pin 1 (out) ──► 18k R56 ──► diode clamp ──► 8255 PC4
                       │                              (cathode at node,
                       │                               anode at GND)
                       └── 1 MΩ R51 ──► pin 3 (+)
@@ -312,7 +312,7 @@ misread. Use 18 kΩ. [INFERRED] from the schematic part value; the block
 diagram's “18 Ohm” is treated as a typo, but this is a discrepancy worth
 recording.
 
-**Output clamp.** The op-amp output goes through an 18 kΩ resistor to the
+**Output clamp.** The op-amp output goes through R56 (18 kΩ) to the
 “Cassette Data In” node (PC4). A silicon diode from ground (anode) to that
 node (cathode) clamps negative excursions at about −0.4 V. The positive
 side is limited by the LM358's +5 V rail to about +3.5 V. The 8255 PC4 input
