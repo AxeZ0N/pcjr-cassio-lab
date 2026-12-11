@@ -449,7 +449,8 @@ with `06F0h` = 1776 [CODE] BIOS 10590.
 - midpoint: `(1184 + 2368) / 2 = 1776` counts
 
 [DERIVED] The comparison is exactly the midpoint between the two legal
-periods. In time, 1776 counts = 744.6 µs. That is the decoder's decision
+periods. In time, 1776 timer-1 counts = 744.6 µs (timer 1 counts at
+twice the 1.1925 MHz clock; see §4.3). That is the decoder's decision
 boundary; it is not a tight tolerance, which is why a recorder with a few
 percent of speed error still works.
 
@@ -767,7 +768,7 @@ suspecting the code.
 | 1-bit period | 992.9 µs (nominal 1.0 ms) | [CODE] 10790; [DERIVED] |
 | 0-bit period | 496.4 µs (nominal 0.5 ms) | [CODE] 10793; [DERIVED] |
 | Half-bit difference | 248.2 µs | [DERIVED] |
-| BIOS decision boundary (two halves) | 744.6 µs / 1776 counts | [CODE] 10590; [DERIVED] |
+| BIOS decision boundary (two halves) | 744.6 µs / 1776 timer-1 counts | [CODE] 10590; [DERIVED] |
 | POST tolerance | ±10% around 1.0348 ms | [CODE] 1675–1676, 1706–1709 |
 | Motor start delay | ≈ 0.5 s | [DOC] TR §5-49 p.385; [CODE] 10843–10848 |
 
