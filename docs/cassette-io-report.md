@@ -1215,8 +1215,8 @@ a 36 kΩ AC input, so a pad would only add a ~34 kHz pole.
 estimated at 124–280 mV at the connector (unmeasured); 0.82 V peak gives
 ~0.41 V at the comparator, a 1.5–3.3× margin. The smaller 10k/2.2k divider
 (0.60 V) is the fallback if the larger drive disturbs the input stage.
-*Risk:* if the PCjr's actual threshold is higher than the estimate, increase
-the divider ratio (10k/3.3k → 0.82 V) or add a buffer. Verify on the bench.
+*Risk:* if the PCjr's actual threshold is higher than the estimate, raise the
+drive (for example a 4.7k shunt, or a buffer) and verify on the bench.
 
 **W2 — DAC / filtered PWM.**
 Use an I2S DAC or a PWM + RC filter to generate a cleaner waveform with
