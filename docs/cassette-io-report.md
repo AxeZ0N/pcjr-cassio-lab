@@ -1168,6 +1168,37 @@ threshold is close to typical offset, so use a low-offset comparator or
 amplify first. The comparator's propagation delay (microseconds or less) is
 negligible against 250 µs half-bits.
 
+**R3a — Discrete level shifter (built, current).**
+The read front end now running on the bench is not a comparator. It is an
+AC-coupled, inverting, Darlington-assisted common-emitter shifter on B02
+(AUX DATA OUT): 0.678 Vpp in, 3.3 V / 0 V logic out.
+
+```text
+B02 ── C_in 10 µF ── Q1/Q2 pair
+Q1c ── +3.3 V
+Q1e ── Q2b
+Q1b ── R1 1 MΩ ── +3.3 V
+Q2b ── R2 5.1 kΩ ── +3.3 V
+Q2b ── R3 5.1 kΩ ── GND
+Q2b ── R4 5.1 kΩ ── GND      (R3 ∥ R4 = 2.55 kΩ)
+Q2e ── R5 100 Ω ── GND
+Q2c ── V_out ── Pi GPIO
+Pi pull-up 1.8 kΩ to +3.3 V
+```
+
+Q1 and Q2 are S8050 NPN. The divider biases Q2b at
+`3.3 × 2.55 / (5.1 + 2.55) = 1.10 V`; the divider's Thevenin resistance is
+1.7 kΩ, so a 10 µF coupling cap gives a 9.4 Hz high-pass. Q1's 1 MΩ base
+bias keeps it off when the input swings negative, preventing base clamping.
+Q2 switches against the 100 Ω emitter; the Pi's 1.8 kΩ pull-up returns
+V_out to 3.3 V, and the logic low is ≈0.18 V. The stage inverts: invert the
+sampled level in software, or ignore polarity because the decoder measures
+periods.
+
+[HW] built and running; [DERIVED] for the bias, impedance, and corner. The
+bench description is not explicit about which side of Q1 the coupling cap
+lands on; see §12.
+
 **R4 — Gain stage + comparator/ADC.**
 A non-inverting amplifier (e.g., MCP6002, rail-to-rail, ×5) boosts A03's
 0.075 V to 0.375 V, then a comparator or ADC slices it. This makes A03 as
@@ -1203,9 +1234,10 @@ which can help A03.
 cutoff (< 100 Hz) and a high cutoff (> 20 kHz). A digital isolator after the
 comparator is cleaner for logic.
 
-**Read-side recommendation.** For the first bench session, use **B02 →
-100 kΩ → TLV3201 (or LM393) with a 0.34 V reference and ~50 mV hysteresis →
-3.3 V logic → Pi GPIO**, with a 3.3 V clamp and a 10 kΩ series resistor.
+**Read-side recommendation.** The bench-built R3a already covers B02. For a
+new build, use **B02 → 100 kΩ → TLV3201 (or LM393) with a 0.34 V reference
+and ~50 mV hysteresis → 3.3 V logic → Pi GPIO**, with a 3.3 V clamp and a
+10 kΩ series resistor.
 Capture A03 in parallel with a scope/ADC for comparison. If A03 must be the
 production tap, add a ×5 gain stage or use a low-offset comparator with a
 37 mV reference. Do not connect either node directly to a GPIO.
