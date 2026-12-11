@@ -793,7 +793,11 @@ treats timing as a tolerance/correction problem, not a feasibility problem.
    read high-pass can shift edge times by a few microseconds to a few tens
    of microseconds, not hundreds. The comparator's hysteresis adds a small
    threshold-dependent delay, which cancels on alternating edges to first
-   order.
+   order. The bench shifter showed ≈32 µs rise/fall asymmetry in a slower
+   build; the current build was meant to fix it, but the reported edge times
+   still need re-measurement (§12). At 32 µs against the 248 µs half-bit
+   difference that is ~13%, so use same-polarity edges and confirm the
+   residual before deriving a correction.
 3. **Motor start.** The BIOS waits ≈ 0.5 s after `MOTOR_ON` before writing
    or searching. If the Pi is emulating a recorder and starts playing audio
    immediately, the first part of the leader may be missed. Start the Pi's
@@ -1432,6 +1436,8 @@ scope trace that “looks right” is not a confirmation. In particular:
 | 9 | Does the Pi's 3.3 V GPIO, attenuated to 0.8 V, reliably drive A02? | Derived margin 1.5–3.3× the estimated hysteresis; untested. | Scope A02 and run a `LOAD`. |
 | 10 | Does the PCjr's leader search tolerate a replay that starts mid-leader? | Unknown; preserve the full 2.048 s leader. | Test with shortened leaders only after the full-leader case works. |
 | 11 | How long is the inter-record motor gap? | Bench saw the relay toggle between data records; reported as ≈45 ms at the logic level and ≈5 ms of silence. The numbers conflict; the tape behaviour is unknown. | Re-capture one block boundary at 1 µs resolution and measure A04–B03 and B02 together. |
+| 12 | What is the read shifter's residual rise/fall asymmetry? | A slower build showed ≈32 µs. The current shifter changes one edge time and is reported as "still about 32 µs", but that may mean one edge, not the imbalance. | Scope both edges at B02 and V_out with one probe; record 10–90% times. |
+| 13 | Which node does the 10 µF coupling cap drive? | The parts list says (+) to Q2b; the sketch shows it at Q1b. The 1.7 kΩ/9.4 Hz figures assume the Q2b divider. | Trace the built board or measure the cap's node, then redraw R3a. |
 
 ---
 
