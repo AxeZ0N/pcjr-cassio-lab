@@ -1074,9 +1074,11 @@ then the data. Only the first 16 bytes of the header are significant.
 
 Byte order inside the multi-byte fields is not independently confirmed: at
 least one header field is LSB-first, but this report does not assert the
-order of every field. The CRC bytes' orientation is likewise unknown. The
-bench update reads the CRC bytes verbatim, so a replay should copy them as
-captured rather than recompute them.
+order of every field. The header CRC bytes' orientation is likewise unknown;
+this is separate from the BIOS transport CRC in §4.5, which is
+code-confirmed MSB-first. The bench update reads the header CRC bytes
+verbatim, so a replay should copy them as captured rather than recompute
+them.
 
 The type byte selects the file format. Only one value is confirmed:
 
