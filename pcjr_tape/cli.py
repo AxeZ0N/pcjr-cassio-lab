@@ -1,4 +1,5 @@
 from __future__ import annotations
+from contextlib import contextmanager
 
 import argparse
 import logging
@@ -23,16 +24,21 @@ def _configure_logging(verbose: bool) -> None:
         force=True,
     )
 
-
+@contextmanager
 def _load_emulator_factory() -> Callable[[], Any]:
     """Lazily resolve PCjrEmulator from pycjr so offline commands do not require it."""
     try:
         from pycjr import PCjrEmulator  # type: ignore[import-not-found]
+        emu = PCjrEmulator()
+        emu.connect()
+        yield emu
+
     except ImportError as exc:
         raise RuntimeError(
             "pycjr is required for PCjr keyboard/capture operations, but is not installed."
         ) from exc
-    return PCjrEmulator
+    finally:
+        emu.close()
 
 
 def _write_output_file(out_path: Path, content: str, assume_yes: bool) -> None:
@@ -136,7 +142,7 @@ def _run_user_cli(argv: list[str], app_cfg: AppConfig) -> int:
 
     if args.write is not None:
         text = sys.stdin.read() if args.write == "-" else args.write
-        emu_factory = _load_emulator_factory()
+        emu_factory = _load_emulator_factory
         write(text, emu=emu_factory, cfg=app_cfg.gpio)
         return 0
 
@@ -159,7 +165,7 @@ def _run_user_cli(argv: list[str], app_cfg: AppConfig) -> int:
         parser.error("-o/--output is required when using --save or -i/--input.")
 
     if args.save is not None:
-        emu_factory = _load_emulator_factory()
+        emu_factory = _load_emulator_factory
         events = save_capture(args.save, emu=emu_factory, cfg=app_cfg.gpio)
         default_cache = app_cfg.dev_out_dir / "last_capture.csv"
         _cache_raw_capture(events, args.raw_out, default_cache)
