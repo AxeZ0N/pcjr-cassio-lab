@@ -59,8 +59,8 @@ def test_to_bytes_groups_octets_without_mutating() -> None:
     assert octets == ["01010101", "11001100"]
 from pcjr_tape.decoder import footer_crc, parse_header_bytes, update_crc
 
-def test_parse_header_bytes_exact_fields_and_reversal() -> None:
-    # 1 + 8 + 2 + 1 + 2 + 2 + 1 = 17 distinct 8-bit strings
+def test_parse_header_bytes_exact_fields_and_little_endian() -> None:
+    # 1 + 8 + 1 + 2 + 2 + 2 + 1 = 17 distinct 8-bit strings
     header_bytes = [f"{i:08b}" for i in range(1, 18)]
     snapshot = list(header_bytes)
 
@@ -69,17 +69,33 @@ def test_parse_header_bytes_exact_fields_and_reversal() -> None:
     assert header_bytes == snapshot
     assert parsed["file_encoding"] == ["00000001"]
     assert parsed["file_name"] == [f"{i:08b}" for i in range(2, 10)]
-    # Bytes 10 and 11 are indices 9 and 10 (1-based: 10, 11)
-    b10 = header_bytes[10]
-    b11 = header_bytes[11]
-    print(f"B10: {hex(int(b10,2))}, B11: {hex(int(b11,2))}")
-    assert parsed["file_size"] == b11[::-1] + b10[::-1]
     assert parsed["file_type"] == [header_bytes[9]]
-
-    # Bytes 13-14 (indices 12-13) -> load_offset; bytes 15-16 (indices 14-15) -> load_seg
-    assert parsed["load_offset"] == header_bytes[13][::-1] + header_bytes[12][::-1]
-    assert parsed["load_seg"] == header_bytes[15][::-1] + header_bytes[14][::-1]
+    # Header multi-byte fields are little-endian: low byte first on tape.
+    # Each byte string is MSB-first, so decode as high byte + low byte.
+    assert parsed["file_size"] == header_bytes[11] + header_bytes[10]
+    assert parsed["load_seg"] == header_bytes[13] + header_bytes[12]
+    assert parsed["load_offset"] == header_bytes[15] + header_bytes[14]
     assert parsed["reserved"] == [header_bytes[16]]
+
+
+def test_parse_header_bytes_real_hi_header() -> None:
+    # First 17 bytes of the PCjr SAVE "HI",A header in artifacts/hi.raw.
+    header_bytes = [
+        "10100101",  # A5
+        "01001000", "01001001", "00100000", "00100000",
+        "00100000", "00100000", "00100000", "00100000",  # "HI      "
+        "01000000",  # 0x40 = ASCII
+        "00010001", "00000000",  # length 0x0011 = 17
+        "01100000", "00000000",  # load segment 0x0060
+        "11111100", "00010010",  # load offset 0x12FC
+        "00000000",  # reserved
+    ]
+
+    parsed = parse_header_bytes(header_bytes)
+
+    assert int(parsed["file_size"], 2) == 17
+    assert int(parsed["load_seg"], 2) == 0x0060
+    assert int(parsed["load_offset"], 2) == 0x12FC
 
 
 def _find_bytes_for_crc(target_crc: int, max_len: int = 4) -> list[str]:

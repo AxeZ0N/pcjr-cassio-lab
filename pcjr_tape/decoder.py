@@ -113,8 +113,8 @@ def parse_header_bytes(block: list[str]) -> dict[str, str | list[str]]:
         "file_name": 8,
         "file_type": 1,
         "file_size": 2,
-        "load_offset": 2,
         "load_seg": 2,
+        "load_offset": 2,
         "reserved": 1,
     }
 
@@ -124,10 +124,13 @@ def parse_header_bytes(block: list[str]) -> dict[str, str | list[str]]:
         parsed[key] = block[cursor : cursor + length]
         cursor += length
 
-    for multi_byte_key in ("file_size", "load_offset", "load_seg"):
+    for multi_byte_key in ("file_size", "load_seg", "load_offset"):
         raw_bytes = parsed[multi_byte_key]
         if isinstance(raw_bytes, list):
-            parsed[multi_byte_key] = "".join(x[::-1] for x in raw_bytes[::-1])
+            # Header multi-byte fields are little-endian (low byte first).
+            # Each byte is already an MSB-first bit string, so only the byte
+            # order needs reversing; reversing bits within a byte is wrong.
+            parsed[multi_byte_key] = "".join(reversed(raw_bytes))
 
     return parsed
 
