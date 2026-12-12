@@ -12,8 +12,8 @@ class DecodeError(Exception):
 class GpioConfig:
     """GPIO capture/playback and PCjr command timing parameters."""
 
-    pin: int = 4
-    playback_pin: int = 3
+    pin: int = 3
+    playback_pin: int = 4
     glitch_us: int = 40
     idle_ms: int = 500
     capture_timeout: float = 10.0

@@ -148,6 +148,7 @@ def play_pulses(
                 waveform.append(pigpio.pulse(0, pin_mask, pulse_us))
             level ^= 1
 
+        logger.error("Made it this far!")
         added = pi.wave_add_generic(waveform)
         if added <= 0:
             raise RuntimeError(f"pigpio wave_add_generic failed: {added}")
