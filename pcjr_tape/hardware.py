@@ -110,70 +110,113 @@ def play_pulses(
     start_level: int = 0,
     timeout: float | None = None,
 ) -> float:
-    """Drive edge-to-edge pulse widths out of the playback pin; return elapsed seconds."""
-    gpio_cfg = cfg or GpioConfig()
-    durations = [int(pulse_us) for pulse_us in pulses]
-    if not durations:
-        return 0.0
-    if any(pulse_us <= 0 for pulse_us in durations):
-        raise ValueError("All pulse widths must be positive integers")
-    if start_level not in (0, 1):
-        raise ValueError(f"start_level must be 0 or 1, got {start_level!r}")
-
+    """
+    Transmits a sequence of paired 500/250 µs bit timings and arbitrary long idle gaps
+    using pigpio wave_chain without exceeding DMA pulse or chain counter limits.
+    """
+    import time
     import pigpio
-
-    pin = gpio_cfg.playback_pin
-    pin_mask = 1 << pin
-    effective_timeout = (
-        sum(durations) / 1_000_000 + 5.0 if timeout is None else timeout
-    )
 
     pi = pigpio.pi()
     if not pi.connected:
-        pi.stop()
         raise RuntimeError("Run 'sudo pigpiod' first!")
 
-    wave_id: int | None = None
-    started = time.monotonic()
+    gpio_cfg = cfg or GpioConfig()
+    pin = gpio_cfg.playback_pin
+    mask = 1 << pin
+    high_first = (start_level == 0)
+
+    pi.set_mode(pin, pigpio.OUTPUT)
+    pi.write(pin, start_level)
+    pi.wave_clear()
+
+    def make_cycle(us: int):
+        first = pigpio.pulse(mask, 0, us) if high_first else pigpio.pulse(0, mask, us)
+        second = pigpio.pulse(0, mask, us) if high_first else pigpio.pulse(mask, 0, us)
+        return [first, second]
+
+    pi.wave_add_generic(make_cycle(500))
+    wid_500 = pi.wave_create()
+
+    pi.wave_add_generic(make_cycle(250))
+    wid_250 = pi.wave_create()
+
+    gap_wids: dict[int, int] = {}
+
+    def get_gap_wid(duration_us: int) -> int:
+        if duration_us not in gap_wids:
+            pulse = (
+                pigpio.pulse(mask, 0, duration_us)
+                if start_level
+                else pigpio.pulse(0, mask, duration_us)
+            )
+            pi.wave_add_generic([pulse])
+            wid = pi.wave_create()
+            if wid < 0:
+                raise RuntimeError(f"pigpio wave_create failed ({wid}) for gap {duration_us} µs")
+            gap_wids[duration_us] = wid
+        return gap_wids[duration_us]
+
+    t0 = time.monotonic()
     try:
-        pi.set_mode(pin, pigpio.OUTPUT)
-        pi.write(pin, start_level)
-
-        level = start_level
-        waveform = []
-        for pulse_us in durations:
-            if level:
-                waveform.append(pigpio.pulse(pin_mask, 0, pulse_us))
+        # 1. Convert raw timings to wave IDs
+        wids = []
+        i = 0
+        n = len(pulses)
+        while i < n:
+            t = int(pulses[i])
+            if t == 500 and i + 1 < n and int(pulses[i + 1]) == 500:
+                wids.append(wid_500)
+                i += 2
+            elif t == 250 and i + 1 < n and int(pulses[i + 1]) == 250:
+                wids.append(wid_250)
+                i += 2
+            elif t > 500:
+                wids.append(get_gap_wid(t))
+                i += 1
             else:
-                waveform.append(pigpio.pulse(0, pin_mask, pulse_us))
-            level ^= 1
+                raise ValueError(f"Unpaired or invalid timing at index {i}: {t}")
 
-        logger.error("Made it this far!")
-        added = pi.wave_add_generic(waveform)
-        if added <= 0:
-            raise RuntimeError(f"pigpio wave_add_generic failed: {added}")
-        wave_id = pi.wave_create()
-        if wave_id < 0:
-            raise RuntimeError(f"pigpio wave_create failed: {wave_id}")
+        # 2. Run-length encode runs >= 8 to preserve the 20-counter budget
+        chain = []
+        i = 0
+        while i < len(wids):
+            wid = wids[i]
+            count = 1
+            while i + count < len(wids) and wids[i + count] == wid and count < 65535:
+                count += 1
+            if count >= 8:
+                chain.extend([255, 0, wid, 255, 1, count & 0xFF, (count >> 8) & 0xFF])
+            else:
+                chain.extend([wid] * count)
+            i += count
 
-        pi.wave_send_once(wave_id)
-        while pi.wave_tx_busy():
-            if time.monotonic() - started > effective_timeout:
-                raise TimeoutError(
-                    f"Playback timed out after {effective_timeout:.1f}s"
-                )
-            time.sleep(0.01)
+        # 3. Transmit in <= 580-byte AND <= 20-loop blocks
+        idx = 0
+        while idx < len(chain):
+            end = idx
+            loops = 0
+            while end < len(chain):
+                is_loop = (chain[end] == 255)
+                step = 7 if is_loop else 1
+                if (end - idx) + step > 580 or (is_loop and loops + 1 > 20):
+                    break
+                if is_loop:
+                    loops += 1
+                end += step
 
-        return time.monotonic() - started
+            pi.wave_chain(chain[idx:end])
+            while pi.wave_tx_busy():
+                if timeout is not None and (time.monotonic() - t0) > timeout:
+                    pi.wave_tx_stop()
+                    raise TimeoutError("Playback timed out")
+                time.sleep(0.005)
+            idx = end
+
+        return time.monotonic() - t0
     finally:
-        try:
-            if wave_id is not None:
-                pi.wave_delete(wave_id)
-            pi.wave_clear()
-            pi.write(pin, 0)
-            pi.set_mode(pin, pigpio.INPUT)
-        finally:
-            pi.stop()
+        pi.wave_clear()
+        pi.stop()
 
 
 def save_capture(
@@ -223,6 +266,7 @@ def parse_events_csv(text: str) -> list[tuple[int, int]]:
             continue
         parts = [part.strip() for part in line.split(",")]
         if len(parts) != 2:
-            raise ValueError(f"Invalid CSV row on line {line_no}: {raw_line!r}")
+            raise ValueError(
+                f"Invalid CSV row on line {line_no}: {raw_line!r}")
         events.append((int(parts[0]), int(parts[1])))
     return events
