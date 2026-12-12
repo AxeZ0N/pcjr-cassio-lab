@@ -34,6 +34,28 @@ printf 'RUN\r' | pcjr-tape --write -
 
 ```
 
+### Replay a Capture (`--replay`)
+
+Decode a saved capture, rebuild each BIOS record with a fresh leader, sync,
+CRC, and trailer, then play it into the PCjr cassette input:
+
+```bash
+pcjr-tape --replay capture.csv
+
+```
+
+The captured inter-record gaps and CRC bytes are preserved. Use
+`--raw-timing` to replay the captured edge intervals unchanged for bench
+debugging:
+
+```bash
+pcjr-tape --replay capture.csv --raw-timing
+
+```
+
+Playback uses `GpioConfig.playback_pin` (default 3) and requires
+`pigpiod`. On the PCjr, run `LOAD "CAS1:NAME"` while the replay is playing.
+
 ## Developer Pipeline Debugger (`dev`)
 
 Run stage-by-stage decoding from `-i` / `--input` (defaults to `last_capture.csv` in `dev_out_dir`):

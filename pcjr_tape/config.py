@@ -10,9 +10,10 @@ class DecodeError(Exception):
 
 @dataclass(slots=True)
 class GpioConfig:
-    """GPIO capture and PCjr command timing parameters."""
+    """GPIO capture/playback and PCjr command timing parameters."""
 
-    pin: int = 3
+    pin: int = 4
+    playback_pin: int = 3
     glitch_us: int = 40
     idle_ms: int = 500
     capture_timeout: float = 10.0
@@ -40,9 +41,26 @@ class DecoderConfig:
 
 
 @dataclass(slots=True)
+class EncoderConfig:
+    """Write-path pulse widths and record framing constants."""
+
+    # Write the documented nominal waveform (report §8.2), not the capture
+    # average: the read-side shifter makes individual half-bits uneven, but
+    # the PCjr expects a clean 0.5 ms / 1.0 ms period.
+    one_half_us: int = 500
+    zero_half_us: int = 250
+    leader_bits: int = 2048
+    sync_bit: str = "0"
+    sync_byte: str = "00010110"
+    trailer_bits: int = 32
+    default_gap_us: int = 450_000
+
+
+@dataclass(slots=True)
 class AppConfig:
     """Top-level configuration container for pcjr-tape."""
 
     gpio: GpioConfig = field(default_factory=GpioConfig)
     decoder: DecoderConfig = field(default_factory=DecoderConfig)
+    encoder: EncoderConfig = field(default_factory=EncoderConfig)
     dev_out_dir: Path = Path(".dev_out")

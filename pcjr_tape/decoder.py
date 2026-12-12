@@ -47,18 +47,43 @@ def decode(diffs: list[int], cfg: DecoderConfig | None = None) -> str:
     return bits
 
 
-def split_blocks(diffs: list[int], cfg: DecoderConfig | None = None) -> list[list[int]]:
-    """Split pulse widths into blocks delimited by `gap_threshold_us` without mutating `diffs`."""
+def split_blocks_with_gaps(
+    diffs: list[int], cfg: DecoderConfig | None = None
+) -> tuple[list[list[int]], list[int]]:
+    """Split pulse widths into non-empty blocks and retained inter-block gaps."""
     dcfg = cfg or DecoderConfig()
     blocks: list[list[int]] = []
+    gaps: list[int] = []
     start = 0
+    pending_gap: int | None = None
+
     for idx, pulse_us in enumerate(diffs):
-        if pulse_us >= dcfg.gap_threshold_us:
-            blocks.append(diffs[start:idx])
-            start = idx + 1
+        if pulse_us < dcfg.gap_threshold_us:
+            continue
+
+        block = diffs[start:idx]
+        if block:
+            blocks.append(block)
+            if len(blocks) > 1 and pending_gap is not None:
+                gaps.append(pending_gap)
+            pending_gap = pulse_us
+        elif pending_gap is not None:
+            pending_gap += pulse_us
+        start = idx + 1
+
     if start < len(diffs):
-        blocks.append(diffs[start:])
-    return blocks
+        block = diffs[start:]
+        if block:
+            blocks.append(block)
+            if len(blocks) > 1 and pending_gap is not None:
+                gaps.append(pending_gap)
+
+    return blocks, gaps
+
+
+def split_blocks(diffs: list[int], cfg: DecoderConfig | None = None) -> list[list[int]]:
+    """Split pulse widths into blocks delimited by `gap_threshold_us` without mutating `diffs`."""
+    return split_blocks_with_gaps(diffs, cfg)[0]
 
 
 def sync_header(diffs: list[int], cfg: DecoderConfig | None = None) -> list[int]:

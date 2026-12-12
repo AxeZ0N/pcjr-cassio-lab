@@ -8,7 +8,8 @@ from typing import Callable, Any
 
 from .config import AppConfig, DecodeError, GpioConfig
 from .decoder import decode_events
-from .hardware import format_events_csv, parse_events_csv, save_capture, write
+from .hardware import format_events_csv, parse_events_csv, play_pulses, save_capture, write
+from .replay import plan_capture_replay, plan_raw_replay
 
 logger = logging.getLogger(__name__)
 
@@ -85,6 +86,12 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="TEXT_OR_DASH",
         help="Send keystrokes to the PCjr ('-' reads from stdin).",
     )
+    mode_group.add_argument(
+        "--replay",
+        metavar="CAPTURE_CSV",
+        type=Path,
+        help="Decode a captured CSV, rebuild its records, and play them to the PCjr.",
+    )
 
     parser.add_argument(
         "-o",
@@ -108,6 +115,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="Overwrite existing output files without prompting.",
     )
     parser.add_argument(
+        "--raw-timing",
+        action="store_true",
+        help="With --replay, play captured pulse widths unchanged for debugging.",
+    )
+    parser.add_argument(
         "-v",
         "--verbose",
         action="store_true",
@@ -126,6 +138,21 @@ def _run_user_cli(argv: list[str], app_cfg: AppConfig) -> int:
         text = sys.stdin.read() if args.write == "-" else args.write
         emu_factory = _load_emulator_factory()
         write(text, emu=emu_factory, cfg=app_cfg.gpio)
+        return 0
+
+    if args.replay is not None:
+        events = parse_events_csv(args.replay.read_text(encoding="utf-8"))
+        planner = plan_raw_replay if args.raw_timing else plan_capture_replay
+        plan = planner(events, app_cfg.decoder, app_cfg.encoder)
+        elapsed = play_pulses(
+            plan.pulses,
+            cfg=app_cfg.gpio,
+            start_level=plan.start_level,
+        )
+        logger.info(
+            f"Replayed {plan.block_count} records in {elapsed:.2f}s "
+            f"({plan.total_seconds:.2f}s planned)"
+        )
         return 0
 
     if args.output_file is None:

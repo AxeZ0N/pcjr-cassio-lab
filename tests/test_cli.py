@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from pcjr_tape import cli
+from pcjr_tape.replay import ReplayPlan
 
 
 def _fixture_raw_path() -> Path:
@@ -86,3 +87,35 @@ def test_cli_save_caches_raw_and_writes_decoded_output(
     assert raw_cache.is_file()
     assert parse_events_csv(raw_cache.read_text(encoding="utf-8")) == events
     assert out_file.read_text(encoding="utf-8", newline="") == '1 PRINT("Hello!")\r'
+
+
+def test_cli_replay_plans_and_plays(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    raw_input = tmp_path / "capture.raw"
+    shutil.copyfile(_fixture_raw_path(), raw_input)
+
+    plan = ReplayPlan(
+        pulses=[496, 496, 248, 248],
+        start_level=1,
+        block_count=1,
+        total_seconds=0.002,
+    )
+    calls: list[tuple[list[int], int]] = []
+
+    def fake_planner(events, decoder_cfg, encoder_cfg):
+        assert events
+        return plan
+
+    def fake_play(pulses, *, cfg, start_level):
+        calls.append((list(pulses), start_level))
+        return plan.total_seconds
+
+    monkeypatch.setattr(cli, "plan_capture_replay", fake_planner)
+    monkeypatch.setattr(cli, "play_pulses", fake_play)
+
+    exit_code = cli.main(["--replay", str(raw_input)])
+
+    assert exit_code == 0
+    assert calls == [(plan.pulses, plan.start_level)]

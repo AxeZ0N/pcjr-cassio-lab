@@ -104,6 +104,77 @@ def write(text: str, emu, cfg: GpioConfig | None = None) -> None:
         pcjr.send_text(text)
 
 
+def play_pulses(
+    pulses,
+    cfg: GpioConfig | None = None,
+    start_level: int = 0,
+    timeout: float | None = None,
+) -> float:
+    """Drive edge-to-edge pulse widths out of the playback pin; return elapsed seconds."""
+    gpio_cfg = cfg or GpioConfig()
+    durations = [int(pulse_us) for pulse_us in pulses]
+    if not durations:
+        return 0.0
+    if any(pulse_us <= 0 for pulse_us in durations):
+        raise ValueError("All pulse widths must be positive integers")
+    if start_level not in (0, 1):
+        raise ValueError(f"start_level must be 0 or 1, got {start_level!r}")
+
+    import pigpio
+
+    pin = gpio_cfg.playback_pin
+    pin_mask = 1 << pin
+    effective_timeout = (
+        sum(durations) / 1_000_000 + 5.0 if timeout is None else timeout
+    )
+
+    pi = pigpio.pi()
+    if not pi.connected:
+        pi.stop()
+        raise RuntimeError("Run 'sudo pigpiod' first!")
+
+    wave_id: int | None = None
+    started = time.monotonic()
+    try:
+        pi.set_mode(pin, pigpio.OUTPUT)
+        pi.write(pin, start_level)
+
+        level = start_level
+        waveform = []
+        for pulse_us in durations:
+            if level:
+                waveform.append(pigpio.pulse(pin_mask, 0, pulse_us))
+            else:
+                waveform.append(pigpio.pulse(0, pin_mask, pulse_us))
+            level ^= 1
+
+        added = pi.wave_add_generic(waveform)
+        if added <= 0:
+            raise RuntimeError(f"pigpio wave_add_generic failed: {added}")
+        wave_id = pi.wave_create()
+        if wave_id < 0:
+            raise RuntimeError(f"pigpio wave_create failed: {wave_id}")
+
+        pi.wave_send_once(wave_id)
+        while pi.wave_tx_busy():
+            if time.monotonic() - started > effective_timeout:
+                raise TimeoutError(
+                    f"Playback timed out after {effective_timeout:.1f}s"
+                )
+            time.sleep(0.01)
+
+        return time.monotonic() - started
+    finally:
+        try:
+            if wave_id is not None:
+                pi.wave_delete(wave_id)
+            pi.wave_clear()
+            pi.write(pin, 0)
+            pi.set_mode(pin, pigpio.INPUT)
+        finally:
+            pi.stop()
+
+
 def save_capture(
     pcjr_filename: str, emu, cfg: GpioConfig | None = None
 ) -> list[tuple[int, int]]:
