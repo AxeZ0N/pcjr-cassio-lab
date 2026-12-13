@@ -208,7 +208,7 @@ def more_bits(ts):
     print(data)
 
 if __name__ == "__main__":
-    with open('hi.raw','r') as f:
+    with open('artifacts/hi.raw.txt','r') as f:
         events = [tuple(line.strip().split(',')) for line in f]
         events = [(int(a),'0' if int(b) == 1 else '1') for a,b in events]
     more_bits(events)
