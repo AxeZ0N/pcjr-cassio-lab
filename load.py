@@ -18,6 +18,12 @@ def build_wave(data):
 
     return wave
 
+def start_load(filename):
+    emu = PCjrEmulator()
+    emu.connect()
+    emu.send_text(f'LOAD "CAS1:"')
+    emu.close()
+
 def send_wave(*waves, pi=None):
 
     pi.wave_clear()
@@ -38,7 +44,11 @@ def send_wave(*waves, pi=None):
 
     print(chain)
     pi.wave_chain(chain)
+    start = time.monotonic()
     while pi.wave_tx_busy(): time.sleep(0.001)
+    end = time.monotonic()
+    logger.info(f"Done transmitting")
+    logger.info(f"Duration: {end-start}")
 
 
 if __name__ == "__main__":
