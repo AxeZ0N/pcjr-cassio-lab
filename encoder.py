@@ -60,18 +60,17 @@ def split_data_info(text):
     return data
 
 def splice_crc(data, padding=1):
-    front_padding = ['0xFF'] * 256 + ['0'] + ['0x16']
+    front_padding = ['0 0x16']
     data_padding = data + [hex(padding)] * (256-len(data))
-    end_padding = ['0xFF'] * 3
 
     rem = 0xFFFF
     for bits in data_padding:
         rem = update_crc(rem, int(bits,16))
 
-    crc = hex(~rem & 0xFFFF)
-    crc = ['0x'+crc[2:4],'0x'+crc[4:]]
+	crc_bytes = (~rem & 0xFFFF).to_bytes(2, 'big')
+	crc = [hex(b) for b in crc_bytes]
 
-    return front_padding + data_padding + crc + end_padding
+    return front_padding + data_padding + crc
 
 
 if __name__ == "__main__":
