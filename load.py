@@ -30,8 +30,7 @@ def bit_pulses(half_us):
 
 
 def create_wave(pi, pulses, name="wave", chunk_size=500):
-    for start in range(0, len(pulses), chunk_size):
-        pi.wave_add_generic(pulses[start:start + chunk_size])
+    pi.wave_add_generic(pulses)
     wid = pi.wave_create()
     logger.debug(
             "%s (WID %d): %d pulses, %d us",
@@ -54,11 +53,11 @@ def build_wave(data):
     return wave
 
 
-def stream_blocks(pi, blocks, idle_sec=0.483):
+def stream_blocks(pi, blocks, idle_sec=0.5):
     pi.wave_clear()
     one_wid = create_wave(pi, bit_pulses(one_len), "one")
     leader = make_loop(one_wid, 256 * 8)
-                                                                                                     trailer = make_loop(one_wid, 3 * 8)
+    trailer = make_loop(one_wid, 4 * 8)
 
     for i, block in enumerate(blocks):
         gap_start = time.perf_counter()
@@ -83,8 +82,6 @@ def stream_blocks(pi, blocks, idle_sec=0.483):
     pi.wave_clear()
 
 
-
-
 def start_load(filename):
     emu = PCjrEmulator()
     emu.connect()
@@ -105,7 +102,10 @@ if __name__ == "__main__":
     header, data = lines.split('\n')
     header = header.split(' ')
     data = data.split(' ')
+    print(len(header), len(data))
+    input()
 
     pi = pigpio.pi()
+    pi.set_mode(pin, pigpio.OUTPUT)
     start_load(file)
     stream_blocks(pi, [header, data],)

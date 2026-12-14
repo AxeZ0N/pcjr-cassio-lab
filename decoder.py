@@ -164,10 +164,10 @@ if __name__ == "__main__":
 
     header_bytes, *other_bytes = to_bytes(header_block), [to_bytes(*b) for b in other_blocks][0]
     if operation == 'bytes':
-        out = ' '.join([str(h) for h in header_block])
+        out = ' '.join([str(hex(int(h,2))) for h in header_bytes[:-4]])
         print(out)
-        for block in other_blocks:
-            out = ' '.join([str(b) for b in block])
+        for block in other_bytes:
+            out = ' '.join([str(hex(int(b,2))) for b in block[:-4]])
             print(out)
         exit()
         
