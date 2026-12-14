@@ -80,14 +80,23 @@ def splice_crc(data, padding=1):
 
 if __name__ == "__main__":
     import sys
-    file = sys.argv[1]
-    operation = None
-    if len(sys.argv) > 2:
-        operation = sys.argv[2]
 
-    with open(file, "r") as f:
-        lines = f.read()
+    usage = "usage: encoder.py [CONTAINER.txt|-]"
+    args = sys.argv[1:]
+    if args and args[0] in ('-h', '--help'):
+        print(usage)
+        raise SystemExit(0)
 
+    source = args[0] if args else '-'
+    if source == '-':
+        if sys.stdin.isatty():
+            raise SystemExit(usage)
+        lines = sys.stdin.read()
+    else:
+        with open(source, "r") as f:
+            lines = f.read()
+
+    lines = lines.replace('\r\n', '\n').replace('\r', '\n')
     header_text, data_text = lines.split('\n\n')
 
     if data_text.endswith('\n'):

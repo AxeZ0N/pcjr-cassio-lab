@@ -19,6 +19,8 @@ is in `docs/cassette-io-report.md`.
 | `decoder.py` | Edge capture (`.raw` or stdin) → header, payload, CRC, blocks. |
 | `save.py` | Captures PCjr `SAVE` edges as `tick,level` CSV on stdout. |
 | `pycjr.py` | PCjr IR keyboard emulator and probe harness. |
+| `test_roundtrip.sh` | Smoke test: `hi.raw` → text → blocks must match `hi.txt` / `hi.hex`. |
+| `ROADMAP.md` | Plan for multi-block files, binary-safe containers, and refactoring. |
 | `hi.txt` | Example container: ASCII BASIC program `1 PRINT "Hello!"`. |
 | `hi.hex` | Encoded `hi.txt`; the input to `load.py`. |
 | `hi.raw` | Example edge capture; decodes to the same program. |
@@ -71,9 +73,22 @@ scripts talk to the daemon.
 ## Quick test without hardware
 
 ```bash
-python3 encoder.py hi.txt > /tmp/hi.hex
-cmp /tmp/hi.hex hi.hex          # silence means byte-identical
+./test_roundtrip.sh
+```
 
+That runs the full chain and fails if either comparison differs:
+
+```bash
+python3 decoder.py hi.raw > /tmp/hi.txt
+cmp /tmp/hi.txt hi.txt          # silence means byte-identical
+python3 decoder.py hi.raw | python3 encoder.py - > /tmp/hi.hex
+cmp /tmp/hi.hex hi.hex
+```
+
+`encoder.py` and `decoder.py` both read stdin when the path is `-` or
+omitted. You can also inspect the capture directly:
+
+```bash
 python3 decoder.py hi.raw
 python3 decoder.py - data < hi.raw
 ```
@@ -265,7 +280,7 @@ and data records each carry their own leader, sync, and CRC.
   redirect it to a `.raw` file.
 - `main.py` is a placeholder.
 - `encoder.py` and `load.py` handle one header plus one data block only.
-- There is no automated test suite; use the encoder/decoder smoke test above.
+- The only automated test is `test_roundtrip.sh`; there is no unit test suite yet.
 - `docs/cassette-io-report.md` is a research report, not a record of every
   circuit being built or measured.
 
@@ -274,6 +289,7 @@ and data records each carry their own leader, sync, and CRC.
 - `docs/cassette-io-report.md` — cassette electrical model, BIOS format,
   read/write paths, and bench plan.
 - `docs/cassette-source-directory.md` — where each claim comes from.
+- `ROADMAP.md` — next steps: fixtures, multi-block, binary-safe containers.
 - `sessions/2026_12_14_cassio_round_trip_debug.md` — working round-trip
   post-mortem and the bugs that were fixed.
 - `facts.md` — chronological lab journal and hardware facts.
