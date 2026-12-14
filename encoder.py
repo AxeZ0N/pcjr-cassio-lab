@@ -1,5 +1,7 @@
 
-class EncodeError(Exception): pass
+class EncodeError(Exception):
+    pass
+
 
 def update_crc(rem_in: int, byte_in: int) -> int:
     """
@@ -9,12 +11,13 @@ def update_crc(rem_in: int, byte_in: int) -> int:
         byte_in: int - Byte to treat
     Output:
         rem_out: int - Updated remainder
-        
+
     """
     m = ((rem_in >> 8) ^ byte_in) & 0xFF
     m ^= m >> 4
     rem_out = ((rem_in << 8) ^ (m << 12) ^ (m << 5) ^ m) & 0xFFFF
     return rem_out
+
 
 def split_header_info(text):
     if not text.startswith('0xa5'):
@@ -23,15 +26,15 @@ def split_header_info(text):
     text = text.split('\n')
 
     info = {
-            'file_encoding': 1,
-            'file_name': 8,
-            'file_type': 1,
-            'file_size': 2,
-            'load_seg': 2,
-            'load_offset': 2,
-            'reserved': 1,
-            'crc': 2,
-            }
+        'file_encoding': 1,
+        'file_name': 8,
+        'file_type': 1,
+        'file_size': 2,
+        'load_seg': 2,
+        'load_offset': 2,
+        'reserved': 1,
+        'crc': 2,
+    }
 
     file_encoding = text[0].split(' ')
     file_name = text[1].split(' ')
@@ -44,20 +47,22 @@ def split_header_info(text):
     from itertools import chain
     header_base = list(chain(
         *[file_encoding,
-         file_name,
-         file_type,
-         file_size,
-         load_seg,
-         load_offset,
-         reserved,]
-        ))
+          file_name,
+          file_type,
+          file_size,
+          load_seg,
+          load_offset,
+          reserved,]
+    ))
 
     return header_base
+
 
 def split_data_info(text):
     data = [hex(ord(c)) for c in text]
     data = [hex(len(data) + 1)] + data
     return data
+
 
 def splice_crc(data, padding=1):
     front_padding = ['0 0x16']
@@ -65,10 +70,10 @@ def splice_crc(data, padding=1):
 
     rem = 0xFFFF
     for bits in data_padding:
-        rem = update_crc(rem, int(bits,16))
+        rem = update_crc(rem, int(bits, 16))
 
-	crc_bytes = (~rem & 0xFFFF).to_bytes(2, 'big')
-	crc = [hex(b) for b in crc_bytes]
+        crc_bytes = (~rem & 0xFFFF).to_bytes(2, 'big')
+        crc = [hex(b) for b in crc_bytes]
 
     return front_padding + data_padding + crc
 
@@ -82,17 +87,17 @@ if __name__ == "__main__":
 
     with open(file, "r") as f:
         lines = f.read()
-    
+
     header_text, data_text = lines.split('\n\n')
 
     if data_text.endswith('\n'):
-        data_text = data_text.replace('\n','\r').replace('\n\r','\r')
+        data_text = data_text.replace('\n', '\r').replace('\n\r', '\r')
 
     header_bits = split_header_info(header_text)
-    header_and_crc = splice_crc(header_bits,padding=1)
+    header_and_crc = splice_crc(header_bits, padding=1)
 
     data_bits = split_data_info(data_text)
-    data_and_crc = splice_crc(data_bits,padding=0)
+    data_and_crc = splice_crc(data_bits, padding=0)
 
     out = ' '.join([x for x in header_and_crc])
     print(out)
