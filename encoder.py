@@ -60,7 +60,7 @@ def split_data_info(text):
     return data
 
 def splice_crc(data, padding=1):
-    front_padding = ['0xFF'] * 256 + ['0x0'] + ['0x16']
+    front_padding = ['0xFF'] * 256 + ['0'] + ['0x16']
     data_padding = data + [hex(padding)] * (256-len(data))
     end_padding = ['0xFF'] * 3
 
