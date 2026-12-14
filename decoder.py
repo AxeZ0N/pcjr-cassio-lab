@@ -90,6 +90,11 @@ def update_crc(rem_in: int, byte_in: int) -> int:
 
 def footer_crc(bytes_block):
     footer, bytes_block = bytes_block[-4:], bytes_block[:-4]
+    def to_hex(bits):
+        if isinstance(bits, str):
+            return hex(int(bits,2))
+        if isinstance(bits, list):
+            return [hex(int(b,2)) for b in bits]
 
     rem = 0xFFFF
     for bits in bytes_block:
@@ -129,7 +134,7 @@ def parse_header_bytes(block):
     for k,v in info2.items():
         info2[k] = to_hex(v)
 
-    info2['file_name'] = info2['file_name']
+    info2['crc'] = [to_hex(b) for b in block[-6:-4]]
 
     return info2
 
@@ -187,6 +192,17 @@ if __name__ == "__main__":
             if i > 0: print()
         exit()
 
+    crc_list = [header_info['crc']]
+    for b in other_bytes:
+        crc1 = b[-6:-5][0]
+        crc2 = b[-5:-4][0]
+        crc_list.append([hex(int(crc1,2)), hex(int(crc2,2))])
+
+    if operation == 'crc':
+        print(f"Header: {crc_list[0]}")
+        for crc in crc_list[1:]:
+            print(f"Data: {crc}")
+        exit()
 
     out = '\n'.join([str(' '.join(h)) for h in header_info.values()])
     print(out)
@@ -194,3 +210,4 @@ if __name__ == "__main__":
     for i in range(len(data)):
         if i > 0: print()
         print(data[i])
+    exit()
