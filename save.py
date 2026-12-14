@@ -1,4 +1,4 @@
-import logging, threading, time
+import logging, sys, threading, time
 from contextlib import contextmanager
 from pycjr import PCjrEmulator
 
@@ -84,7 +84,11 @@ class CassIO:
             self.pi.stop()
 
 if __name__ == "__main__":
-    payload = f'SAVE "{file}", A\n'
+    if len(sys.argv) != 2 or not sys.argv[1].strip():
+        raise SystemExit("usage: save.py NAME > capture.raw")
+
+    # Name is used verbatim, so pass "HI" or "CAS1:HI".
+    payload = f'SAVE "{sys.argv[1]}", A\n'
 
     emu = PCjrEmulator()
     emu.connect()
@@ -107,3 +111,4 @@ if __name__ == "__main__":
 
     logger.info(f"Captured {len(events)} events.")
     events_fmt = '\n'.join([f"{t},{l}" for t,l in events])
+    print(events_fmt)

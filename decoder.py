@@ -1,10 +1,15 @@
 class DecodeError(Exception): pass
 
-def import_file(file):
-    with open(file, 'r') as f:
-        events = [tuple(line.strip().split(',')) for line in f]
-        events = [(int(a),'0' if int(b) == 1 else '1') for a,b in events]
+def _import_lines(lines):
+    events = [tuple(line.strip().split(',')) for line in lines]
+    events = [(int(a),'0' if int(b) == 1 else '1') for a,b in events]
     return events
+
+def import_file(file):
+    if hasattr(file, 'read'):
+        return _import_lines(file)
+    with open(file, 'r') as f:
+        return _import_lines(f)
 
 def to_diffs(ts):
     from itertools import pairwise
@@ -140,12 +145,22 @@ def parse_header_bytes(block):
 
 if __name__ == "__main__":
     import sys
-    file = sys.argv[1]
-    operation = None
-    if len(sys.argv) > 2:
-        operation = sys.argv[2]
 
-    events = import_file(file)
+    usage = "usage: decoder.py [CAPTURE.raw|-] [diffs|blocks|bytes|header|data|crc]"
+    args = sys.argv[1:]
+    if args and args[0] in ('-h', '--help'):
+        print(usage)
+        raise SystemExit(0)
+
+    source = args[0] if args else '-'
+    operation = args[1] if len(args) > 1 else None
+
+    if source == '-':
+        if sys.stdin.isatty():
+            raise SystemExit(usage)
+        events = import_file(sys.stdin)
+    else:
+        events = import_file(source)
     diffs = to_diffs(events)
     if operation == 'diffs':
         out = ' '.join([str(d) for d in diffs])
