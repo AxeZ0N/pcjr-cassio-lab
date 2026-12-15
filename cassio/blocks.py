@@ -16,6 +16,23 @@ class Block:
     crc: bytes = None
     pass
 
+def pad_crc(data, padding=0):
+    """
+    Pads data to 256, calculates and appends the CRC
+    """
+    from .crc import update_crc
+    padded = data + bytes([1]) * (256-len(data))
+
+    rem = 0xFFFF
+    for bits in padded:
+        rem = update_crc(rem, bits)
+
+    crc_bytes = (~rem & 0xFFFF).to_bytes(2, 'big')
+    crc = [hex(b) for b in crc_bytes]
+    print(crc)
+
+    return padded + crc_bytes
+
 def encode_blocks(file: CasFile) -> list[Block]:
     """
     Purpose: Prep a .cas file for transmission. Includes padding to 256, 
@@ -23,21 +40,12 @@ def encode_blocks(file: CasFile) -> list[Block]:
     Input: Some kind of .cas file
     Output: Header block followed by 1 or more data blocks
     """
-    from .crc import update_crc
 
-    padding = 1
-    data_padding = header + [hex(padding)] * (256-len(header))
+    header = file.header.to_bytes()
+    data = file.records
 
-    rem = 0xFFFF
-    for bits in data_padding:
-        rem = update_crc(rem, int(bits, 16))
-
-    crc_bytes = (~rem & 0xFFFF).to_bytes(2, 'big')
-    crc = [hex(b) for b in crc_bytes]
-
-    print(crc)
-
-    pass
+    hblock = pad_crc(header, padding=1)
+    print(hblock.hex(' '))
 
 def decode_blocks(blocks: list[Block]) -> CasFile:
     """

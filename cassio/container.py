@@ -43,18 +43,29 @@ class Header:
         return self.raw_name.decode("ascii", errors="replace")
 
     @classmethod
-    def from_bytes(cls, raw_bytes):
+    def from_bytes(cls, raw_bytes) -> Header:
         fields = [
                 hex(raw_bytes[0]),              # version 1 byte
                 raw_bytes[1:9],                 # raw_name 8 bytes
                 FileType(raw_bytes[9]),         # kind 1 byte
-                raw_bytes[11:9:-1].hex(' '),    # data size 2 bytes
-                raw_bytes[13:11:-1].hex(' '),   # load seg 2 bytes
-                raw_bytes[15:13:-1].hex(' '),   # load offset 2 bytes
+                raw_bytes[11:9:-1],    # data size 2 bytes
+                raw_bytes[13:11:-1],   # load seg 2 bytes
+                raw_bytes[15:13:-1],   # load offset 2 bytes
                 raw_bytes[16],                  # reserved 1 byte
                 #raw_bytes[18:20],               # CRC 2 bytes, unused
                 ]
         return Header(*fields)
+
+    def to_bytes(self) -> bytes:
+        return b"".join([
+            bytes.fromhex(self.version[2:]),
+            self.raw_name,
+            self.kind.to_bytes(),
+            self.size[::-1],
+            self.load_seg[::-1],
+            self.load_offset[::-1],
+            self.reserved.to_bytes(),
+        ])
 
 @dataclass(frozen=True)
 class Record:
@@ -100,29 +111,43 @@ def render_container(file: CasFile) -> bytes:
 
 def parse_container(text: bytes) -> CasFile:
     """
-    Validates a given input to produce a CasFile:
-        {TBD}
+    Parses a given input to produce a CasFile:
+        Split header/data
+        Build Header from bytes
+        Split data into last block and other blocks
+        Build Records from data blocks
+        Add the last Record with last=True
+        Build + Return CasFile
     """
     import re
 
     hdr_blk, *data_blks = text.split('\n\n')
 
     delim = r"[\n ]"
-    hdr_blk = re.split(delim, hdr_blk) # Ignore the CRC bytes
+    hdr_blk = re.split(delim, hdr_blk)
     hdr_blk = bytes(int(x,16) for x in hdr_blk)
 
     header = Header.from_bytes(hdr_blk)
 
     *blocks, last_block = data_blks
-    records = [Record(block.replace('\n','\r'), False) for block in blocks]
-    records += [Record(last_block.replace('\n','\r'), True)]
 
-    print(header)
-    print(records)
-    exit()
+    records = [
+        Record(block.replace("\n", "\r").encode("ascii"), False)
+        for block in blocks
+    ]
+    records.append(
+        Record(last_block.replace("\n", "\r").encode("ascii"), True)
+    )
 
+    casfile = CasFile(header, records)
 
-    padding = 1
-    data_padding = header + [hex(padding)] * (256-len(header))
+    actual_size = sum([len(rec.data) for rec in casfile.records])
+    stated_size = int.from_bytes(casfile.header.size)
+    if stated_size != actual_size:
+        logger.error(
+                f"File size and computed size do not match!"
+                f"{stated_size} != {actual_size}"
+                )
+
     return casfile
 

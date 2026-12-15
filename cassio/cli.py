@@ -55,10 +55,8 @@ def encode_py(args):
         lines = f.read()
 
     casfile = parse_container(lines)
-    exit()
     print(casfile)
-
-    enc = blocks.encode_blocks(lines)
+    hex_blocks = blocks.encode_blocks(casfile)
 
 def decode_py(args):
     """
