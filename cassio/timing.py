@@ -41,4 +41,7 @@ def symbol_to_us(sym: Symbol) -> int:
         return BIT_0_US
     if sym == Symbol.BIT_1:
         return BIT_1_US
-    return IDLE_MIN_US
+    if sym == Symbol.UNKNOWN:
+        return None
+    if sym == Symbol.IDLE:
+        return IDLE_MIN_US

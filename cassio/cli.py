@@ -46,13 +46,19 @@ def save_py(args):
 def encode_py(args):
     """
     <filename> -> .raw
+    Read file bytes
     """
-    raw_data = csv.read_text(args.file)
-    hex_data = blocks.encode_blocks(raw_data)
+    import itertools, re
+    from .container import parse_container
 
-    file = container.parse_container(hex_data)
-    return file
+    with open("hi.txt",'r') as f:
+        lines = f.read()
 
+    casfile = parse_container(lines)
+    exit()
+    print(casfile)
+
+    enc = blocks.encode_blocks(lines)
 
 def decode_py(args):
     """
@@ -72,6 +78,10 @@ def inspect_py(args):
     file = containers.parse_container(cas_data)
     ret = file.to_string()
 
-if __name__ == "__main__":
+def main():
     import argparse
+    encode_py(None)
     pass
+
+if __name__ == "__main__":
+    main()
