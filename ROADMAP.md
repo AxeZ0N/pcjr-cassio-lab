@@ -207,7 +207,7 @@ scripts, add:
 - CLI stdout/stderr behavior.
 
 Use `unittest` to stay dependency-free, or `pytest` for better failure
-output. The pure core runs anywhere; only transport tests need a Pi.
+output. The pure core runs anywhere; only gransport tests need a Pi.
 
 ## Milestones
 
