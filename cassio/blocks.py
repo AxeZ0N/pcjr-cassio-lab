@@ -2,7 +2,7 @@
 blocks.py
 Handles the structure and translation of different blocks, mainly header and data
 """
-from .container import CasFile, Header, Record
+from .container import CasFile
 from dataclasses import dataclass
 
 @dataclass(frozen=True)
@@ -16,7 +16,10 @@ class Block:
     data: bytes
     crc: bytes
     sync: int = 0x16
-    pass
+
+    def __post_init__(self):
+        if (len(self.data), len(self.crc), self.sync) != (256, 2, 0x16):
+            raise ValueError("block must be 256 data bytes, 2 CRC bytes, sync 0x16")
 
     def render(self):
         return '0 ' + ' '.join([hex(self.sync)] + [hex(b) for b in self.data + self.crc])
@@ -52,28 +55,28 @@ def encode_blocks(file: CasFile) -> list[Block]:
     """
     Purpose: Prep a .cas file for transmission. Includes padding to 256, 
         adding sync byte, and calculating and appending the CRC
-    Input: Some kind of .cas file
-    Output: Header block followed by 1 or more data blocks
+    Input: A CasFile with exactly one non-empty record
+    Output: Header block followed by one data block
     """
+    if len(file.records) != 1:
+        raise ValueError("this slice: exactly one record")
 
-    blocks = []
+    record = file.records[0]
+    if not record.data:
+        raise ValueError("this slice: non-empty payload")
+    if len(record.data) > 254:
+        raise ValueError("this slice: record is at most 254 bytes")
 
-    for cas_data in [file.header, *file.records]:
-        match cas_data:
-            case Header():
-                p = 1
-                payload = cas_data.to_bytes()
-            case Record():
-                p = 0
-                size = bytes([len(cas_data.data)+1])
-                payload =  size + cas_data.data
+    header_payload = file.header.to_bytes()
+    if len(header_payload) != 17:
+        raise ValueError("header must be 17 bytes")
 
-        pad, crc = pad_crc(payload, padding=p)
-        blocks.append(
-                Block(pad, crc)
-                )
+    data_payload = bytes([len(record.data) + 1]) + record.data
 
-    return blocks
+    header_pad, header_crc = pad_crc(header_payload, padding=1)
+    data_pad, data_crc = pad_crc(data_payload, padding=0)
+
+    return [Block(header_pad, header_crc), Block(data_pad, data_crc)]
 
 def decode_blocks(blocks: list[Block]) -> CasFile:
     """
@@ -83,4 +86,4 @@ def decode_blocks(blocks: list[Block]) -> CasFile:
         by one or more data blocks
     Output: CasFile with the data extracted from input Blocks
     """
-    pass
+    raise NotImplementedError("decode slice")

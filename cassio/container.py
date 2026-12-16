@@ -6,15 +6,7 @@ Also handles rendering to ASCII
 from __future__ import annotations
 from dataclasses import dataclass
 from enum import IntEnum
-import logging, struct
 
-logging.basicConfig(
-        level=logging.DEBUG,
-        format="%(asctime)s - %(levelname)s - %(message)s",
-        datefmt="%Y-%m-%d %H:%M:%S",
-        )
-
-logger = logging.getLogger(__name__)
 
 class FileType(IntEnum):
     """
@@ -101,54 +93,50 @@ class CasFile:
             CRC
             Data
         """
-        pass
+        raise NotImplementedError("to_string is not implemented")
 
-def render_container(blocks) -> bytes:
+
+def render_container(file: CasFile) -> bytes:
     """
     Turns a CasFile into a normal text file:
         {TBD}
     """
+    raise NotImplementedError("render to .txt is not implemented")
 
-def parse_container(text: bytes) -> CasFile:
+
+def parse_container(text: str) -> CasFile:
     """
     Parses a given input to produce a CasFile:
-        Split header/data
+        Split header/record
         Build Header from bytes
-        Split data into last block and other blocks
-        Build Records from data blocks
-        Add the last Record with last=True
+        Build the single Record
         Build + Return CasFile
     """
-    import re
+    # Strict slice: exactly one header and one record, LF text.
+    # Lenient parsing and multi-record chaining wait for the fixture matrix.
+    if '\r' in text:
+        raise ValueError("normalize line endings to LF first")
 
-    hdr_blk, *data_blks = text.split('\n\n')
+    parts = text.split('\n\n')
+    if len(parts) != 2:
+        raise ValueError("expected exactly one header section and one record")
 
-    delim = r"[\n ]"
-    hdr_blk = re.split(delim, hdr_blk)
-    hdr_blk = bytes(int(x,16) for x in hdr_blk)
+    hdr, data = parts
 
-    header = Header.from_bytes(hdr_blk)
+    tokens = hdr.split()
+    if len(tokens) != 19 or not all(t.startswith('0x') for t in tokens):
+        raise ValueError("header must be 19 0x tokens")
 
-    *blocks, last_block = data_blks
+    hdr_bytes = bytes(int(t, 16) for t in tokens)
+    if hdr_bytes[0] != 0xa5:
+        raise ValueError("header must start with 0xa5")
 
-    records = [
-        Record(block.replace("\n", "\r").encode("ascii"), False)
-        for block in blocks
-    ]
-    records.append(
-        Record(last_block.replace("\n", "\r").encode("ascii"), True)
-    )
+    if not data.endswith('\n'):
+        raise ValueError("record must end with a line ending")
 
-    casfile = CasFile(header, records)
+    payload = data.replace('\n', '\r').encode('ascii')
+    header = Header.from_bytes(hdr_bytes)
+    if int.from_bytes(header.size) != len(payload):
+        raise ValueError("header size does not match payload")
 
-    records_actual = sum([len(rec.data) for rec in casfile.records])
-    header_claimed = int.from_bytes(casfile.header.size)
-    # I don't think this is valid for n > 1 records anyway.
-    if header_claimed != records_actual:
-        logger.error(
-                f"File size (header) and computed size do not match!\n"
-                f"\t{header_claimed} != {records_actual}"
-                )
-
-    return casfile
-
+    return CasFile(header, (Record(payload, True),))

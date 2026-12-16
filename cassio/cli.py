@@ -13,39 +13,31 @@ Options:
     --inspect [file: *.cas]
         Outputs file properties and info in csv
 """
-import csv
-from . import blocks, transport, container
+import argparse, sys
+
+from . import blocks
+
+STDIN = "/dev/stdin"
+STDOUT = "/dev/stdout"
+
 
 def load_py(args):
     """
     <filename>.cas -> .blocks -> .raw -> 'LOAD "CAS1:' -> send
     """
-    to_send = container.parse_container(args.file)
-
-    hex_data = blocks.encode_blocks(to_send)
-    raw_data = capture.write_raw(hex_data)
-
-    TX = args.transporter
-    TX.send(raw_data)
+    raise NotImplementedError("transport slice")
 
 
 def save_py(args):
     """
     'SAVE "<filename>", <mode>' -> recieve -> .raw -> .blocks -> <filename>.cas
     """
-
-    TX = args.transporter
-
-    raw_data = TX.recieve(args.file)
-    hex_data = blocks.decode_blocks(raw_data)
-
-    file = container.render_container(args.file)
-    return file
+    raise NotImplementedError("transport slice")
 
 
 def encode_py(infile, outfile):
     """
-    <filename> -> .raw
+    <filename> -> .hex
     Read file bytes
     """
     from .container import parse_container
@@ -56,7 +48,7 @@ def encode_py(infile, outfile):
     blocks_list = blocks.encode_blocks(casfile)
     out = '\n'.join([b.render() for b in blocks_list]) + '\n'
 
-    with open(outfile, 'w') as f: 
+    with open(outfile, 'w') as f:
         f.write(out)
 
 
@@ -64,41 +56,43 @@ def decode_py(args):
     """
     .raw -> <filename>
     """
-    hex_data = blocks.decode_blocks(raw_data)
-
-    file = container.render_container(hex_data)
-    return file
+    raise NotImplementedError("decode slice")
 
 
 def inspect_py(args):
     """
     .cas -> csv (or stdout)
     """
-    cas_data = csv.read_text(args.file)
-    file = containers.parse_container(cas_data)
-    ret = file.to_string()
+    raise NotImplementedError("inspect slice")
 
-def main():
-    import argparse, sys
+
+def build_parser():
     parser = argparse.ArgumentParser()
+    commands = parser.add_subparsers(dest="command", required=True)
 
     io_parser = argparse.ArgumentParser(add_help=False)
-    io_parser.add_argument("-i","--infile", type=str, default='/dev/stdin')
-    io_parser.add_argument("-o","--outfile", type=str, default='/dev/stdout')
+    io_parser.add_argument("-i", "--infile", default=STDIN)
+    io_parser.add_argument("-o", "--outfile", default=STDOUT)
 
-    subparser = parser.add_subparsers(dest="command", required=True)
-    encode_parser = subparser.add_parser("encode", help="Encode file to hex", parents=[io_parser])
+    commands.add_parser("encode", help="encode .txt -> .hex", parents=[io_parser])
+    return parser
 
+
+def main():
+    parser = build_parser()
     args = parser.parse_args()
 
-    args.infile = "/dev/stdin" if args.infile == '-' else args.infile
-    args.outfile = "/dev/stdin" if args.outfile == '-' else args.outfile
-    if args.infile in ("-", "/dev/stdin") and sys.stdin.isatty():
+    if args.infile == "-":
+        args.infile = STDIN
+    if args.outfile == "-":
+        args.outfile = STDOUT
+
+    if args.infile == STDIN and sys.stdin.isatty():
         parser.error("no input file provided and nothing piped to stdin")
 
-    match args.command:
-        case "encode":
-            return encode_py(infile=args.infile, outfile=args.outfile)
+    if args.command == "encode":
+        return encode_py(args.infile, args.outfile)
+
 
 if __name__ == "__main__":
     main()
