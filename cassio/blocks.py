@@ -2,8 +2,10 @@
 blocks.py
 Handles the structure and translation of different blocks, mainly header and data
 """
-from .container import CasFile
+from .container import CasFile, Header, Record
+from dataclasses import dataclass
 
+@dataclass(frozen=True)
 class Block: 
     """
     Base class for blocks
@@ -11,27 +13,40 @@ class Block:
     BREAKING CHANGE! 
     SYNC BIT: '0' MUST NOW BE PREPENDED BEFORE TX!
     """
+    data: bytes
+    crc: bytes
     sync: int = 0x16
-    data: bytes = None
-    crc: bytes = None
     pass
+
+    def render(self):
+        return '0 ' + ' '.join([hex(self.sync)] + [hex(b) for b in self.data + self.crc])
+
+    @classmethod
+    def parse(cls, raw: str):
+        tokens = raw.split()
+        sync = int(tokens[1], 16)
+        data = bytes(int(t, 16) for t in tokens[2:-2])
+        crc = bytes(int(t, 16) for t in tokens[-2:])
+
+        return Block(data, crc, sync)
+        
 
 def pad_crc(data, padding=0):
     """
     Pads data to 256, calculates and appends the CRC
     """
     from .crc import update_crc
-    padded = data + bytes([1]) * (256-len(data))
+    if len(data) > 256:
+        raise ValueError(f"payload is {len(data)} bytes, max is 256")
+    padded = data + bytes([padding]) * (256-len(data))
 
     rem = 0xFFFF
     for bits in padded:
         rem = update_crc(rem, bits)
 
     crc_bytes = (~rem & 0xFFFF).to_bytes(2, 'big')
-    crc = [hex(b) for b in crc_bytes]
-    print(crc)
 
-    return padded + crc_bytes
+    return padded, crc_bytes
 
 def encode_blocks(file: CasFile) -> list[Block]:
     """
@@ -41,11 +56,24 @@ def encode_blocks(file: CasFile) -> list[Block]:
     Output: Header block followed by 1 or more data blocks
     """
 
-    header = file.header.to_bytes()
-    data = file.records
+    blocks = []
 
-    hblock = pad_crc(header, padding=1)
-    print(hblock.hex(' '))
+    for cas_data in [file.header, *file.records]:
+        match cas_data:
+            case Header():
+                p = 1
+                payload = cas_data.to_bytes()
+            case Record():
+                p = 0
+                size = bytes([len(cas_data.data)+1])
+                payload =  size + cas_data.data
+
+        pad, crc = pad_crc(payload, padding=p)
+        blocks.append(
+                Block(pad, crc)
+                )
+
+    return blocks
 
 def decode_blocks(blocks: list[Block]) -> CasFile:
     """

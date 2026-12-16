@@ -3,6 +3,7 @@ container.py
 Definitions for various structures of cassio formats.
 Also handles rendering to ASCII
 """
+from __future__ import annotations
 from dataclasses import dataclass
 from enum import IntEnum
 import logging, struct
@@ -30,13 +31,13 @@ class Header:
     """
     Header block from a cassio transmission
     """
-    version: int
+    version: bytes
     raw_name: bytes
     kind: FileType
-    size: int
-    load_seg: int
-    load_offset: int
-    reserved: int = 0
+    size: bytes
+    load_seg: bytes
+    load_offset: bytes
+    reserved: bytes = bytes([0])
 
     @property
     def name(self) -> str:
@@ -45,26 +46,26 @@ class Header:
     @classmethod
     def from_bytes(cls, raw_bytes) -> Header:
         fields = [
-                hex(raw_bytes[0]),              # version 1 byte
+                raw_bytes[0:1],              # version 1 byte
                 raw_bytes[1:9],                 # raw_name 8 bytes
                 FileType(raw_bytes[9]),         # kind 1 byte
                 raw_bytes[11:9:-1],    # data size 2 bytes
                 raw_bytes[13:11:-1],   # load seg 2 bytes
                 raw_bytes[15:13:-1],   # load offset 2 bytes
-                raw_bytes[16],                  # reserved 1 byte
+                raw_bytes[16:17],
                 #raw_bytes[18:20],               # CRC 2 bytes, unused
                 ]
         return Header(*fields)
 
     def to_bytes(self) -> bytes:
         return b"".join([
-            bytes.fromhex(self.version[2:]),
+            self.version,
             self.raw_name,
             self.kind.to_bytes(),
             self.size[::-1],
             self.load_seg[::-1],
             self.load_offset[::-1],
-            self.reserved.to_bytes(),
+            self.reserved,
         ])
 
 @dataclass(frozen=True)
@@ -102,12 +103,11 @@ class CasFile:
         """
         pass
 
-def render_container(file: CasFile) -> bytes:
+def render_container(blocks) -> bytes:
     """
     Turns a CasFile into a normal text file:
         {TBD}
     """
-    pass
 
 def parse_container(text: bytes) -> CasFile:
     """
@@ -141,12 +141,13 @@ def parse_container(text: bytes) -> CasFile:
 
     casfile = CasFile(header, records)
 
-    actual_size = sum([len(rec.data) for rec in casfile.records])
-    stated_size = int.from_bytes(casfile.header.size)
-    if stated_size != actual_size:
+    records_actual = sum([len(rec.data) for rec in casfile.records])
+    header_claimed = int.from_bytes(casfile.header.size)
+    # I don't think this is valid for n > 1 records anyway.
+    if header_claimed != records_actual:
         logger.error(
-                f"File size and computed size do not match!"
-                f"{stated_size} != {actual_size}"
+                f"File size (header) and computed size do not match!\n"
+                f"\t{header_claimed} != {records_actual}"
                 )
 
     return casfile

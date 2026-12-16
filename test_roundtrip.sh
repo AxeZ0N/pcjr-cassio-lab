@@ -17,4 +17,7 @@ cmp -s "$tmp/hi.txt" hi.txt || fail "decoded text differs from hi.txt"
 python3 decoder.py hi.raw | python3 encoder.py - > "$tmp/hi.hex"
 cmp -s "$tmp/hi.hex" hi.hex || fail "re-encoded blocks differ from hi.hex"
 
+python3 -m cassio encode -i hi.txt -o "$tmp/cli.hex"
+cmp -s "$tmp/cli.hex" hi.hex || fail "cassio CLI output differs from hi.hex"
+
 echo "ok: hi.raw -> hi.txt -> hi.hex"

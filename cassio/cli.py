@@ -43,20 +43,22 @@ def save_py(args):
     return file
 
 
-def encode_py(args):
+def encode_py(infile, outfile):
     """
     <filename> -> .raw
     Read file bytes
     """
-    import itertools, re
     from .container import parse_container
 
-    with open("hi.txt",'r') as f:
-        lines = f.read()
+    with open(infile, 'r') as f: lines = f.read()
 
     casfile = parse_container(lines)
-    print(casfile)
-    hex_blocks = blocks.encode_blocks(casfile)
+    blocks_list = blocks.encode_blocks(casfile)
+    out = '\n'.join([b.render() for b in blocks_list]) + '\n'
+
+    with open(outfile, 'w') as f: 
+        f.write(out)
+
 
 def decode_py(args):
     """
@@ -77,9 +79,26 @@ def inspect_py(args):
     ret = file.to_string()
 
 def main():
-    import argparse
-    encode_py(None)
-    pass
+    import argparse, sys
+    parser = argparse.ArgumentParser()
+
+    io_parser = argparse.ArgumentParser(add_help=False)
+    io_parser.add_argument("-i","--infile", type=str, default='/dev/stdin')
+    io_parser.add_argument("-o","--outfile", type=str, default='/dev/stdout')
+
+    subparser = parser.add_subparsers(dest="command", required=True)
+    encode_parser = subparser.add_parser("encode", help="Encode file to hex", parents=[io_parser])
+
+    args = parser.parse_args()
+
+    args.infile = "/dev/stdin" if args.infile == '-' else args.infile
+    args.outfile = "/dev/stdin" if args.outfile == '-' else args.outfile
+    if args.infile in ("-", "/dev/stdin") and sys.stdin.isatty():
+        parser.error("no input file provided and nothing piped to stdin")
+
+    match args.command:
+        case "encode":
+            return encode_py(infile=args.infile, outfile=args.outfile)
 
 if __name__ == "__main__":
     main()
