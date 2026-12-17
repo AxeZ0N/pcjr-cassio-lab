@@ -26,6 +26,7 @@ from .timing import (
 
 class Transport:
     """Hardware-independent interface for cassette I/O."""
+    # Needs kwargs to set glitch/idle/block times
 
     def __init__(self, send_pin: int = 4, capture_pin: int = 3) -> None:
         self.send_pin = send_pin
@@ -46,6 +47,9 @@ class Transport:
 
     def capture(self, name: str, mode: str = "A") -> list[Edge]:
         """Ask the PCjr to SAVE and return the captured edges."""
+        self._capture(name, mode)
+
+    def _capture(self, name: str, mode: str = "A") -> list[Edge]:
         raise NotImplementedError("transport.capture")
 
     def make_loop(self, wid: int, count: int) -> list[int]:
@@ -179,6 +183,90 @@ class PigpioTransport(Transport):
             if emu is not None:
                 emu.close()
     
+    def _capture(self, name: str, mode: str = "A") -> list[Edge]:
+        io = CassIO(pin=self.capture_pin)
+
+        with io.setup() as capture:
+            emu.send_text(payload)
+            time.sleep(0.5)
+            logger.info(f"Started recording")
+            capture.wait()
+
+        events = capture.events
+        return edges
+
+
+class CassIO:
+    def __init__(self, **kwargs):
+        self.events = []
+        self._state = "syncing"
+        self._error = None
+        self._done = threading.Event()
+        self.pin = kwargs.get('pin',3)
+        self.glitch_us = kwargs.get('glitch_us', 40)
+        self.idle_ms = kwargs.get('idle_ms', 500)
+
+    def record(self, gpio, level, tick):
+        import pigpio
+        is_timeout = (level == pigpio.TIMEOUT)
+
+        if self._state == "syncing":
+            # Hard failure on missing start sync
+            if is_timeout:
+                self._state = "armed"
+            else:
+                self._error = "Stray signal detected before idle baseline"
+                self._state = "done"
+                self._done.set()
+
+        elif self._state == "armed":
+            if not is_timeout:
+                self.events.append((tick, level))
+                self._state = "recording"
+
+        elif self._state == "recording":
+            if is_timeout:
+                # Don't append the stop signal, no error implies clean exit
+                self._state = "done"
+                self._done.set()
+            else:
+                self.events.append((tick, level))
+
+    def wait(self, timeout=10.0):
+        if not self._done.wait(timeout=timeout):
+            raise TimeoutError(
+                    f"Capture timed out while {self._state} after " + 
+                    f"{len(self.events)} events"
+                    )
+        if self._error:
+            raise RuntimeError(self._error)
+
+    @contextmanager
+    def setup(self):
+        import pigpio
+        pi = pigpio.pi()
+        self.pi = pi
+        if not pi.connected:
+            raise RuntimeError("Run 'sudo pigpiod' first!")
+
+        logger.debug(f"Pin: {self.pin}, "
+                     f"Idle: {self.idle_ms}, "
+                     f"Glitch: {self.glitch_us}"
+                     )
+
+        try:
+            self.pi.set_mode(self.pin, pigpio.INPUT)
+            self.pi.set_glitch_filter(self.pin, self.glitch_us)
+            self.pi.set_watchdog(self.pin, self.idle_ms)
+            self.events.append((pi.get_current_tick(), pi.read(self.pin)))
+            self.pi.callback(self.pin, pigpio.EITHER_EDGE, self.record)
+            yield self
+
+        finally:
+            self.pi.set_watchdog(self.pin, 0)
+            self.pi.set_glitch_filter(self.pin, 0)
+            self.pi.stop()
+
 
 class FakeTransport(Transport):
     """In-memory transport for tests, implemented without hardware."""
