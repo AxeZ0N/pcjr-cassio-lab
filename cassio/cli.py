@@ -16,6 +16,16 @@ from .transport import Transport, FakeTransport, PigpioTransport
 STDIN = "/dev/stdin"
 STDOUT = "/dev/stdout"
 
+def save_py(name: str, mode: str, transport: Transport) -> None:
+    """
+    transport.capture(name, mode) -> PCjr -> .raw
+    """
+    events = transport.capture(name, mode)
+    with open(f"{name}.raw.test", 'w') as f: 
+        for e in events:
+            f.write(e + '\n')
+
+    print(events)
 
 def load_py(infile: str, transport: Transport) -> None:
     """
@@ -56,15 +66,19 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser()
     commands = parser.add_subparsers(dest="command", required=True)
 
-    io_parser = argparse.ArgumentParser(add_help=False)
-    io_parser.add_argument("-i", "--infile", default=STDIN)
-    io_parser.add_argument("-o", "--outfile", default=STDOUT)
+    file_io = argparse.ArgumentParser(add_help=False)
+    file_io.add_argument("-i", "--infile", default=STDIN)
+    file_io.add_argument("-o", "--outfile", default=STDOUT)
 
-    load_parser = argparse.ArgumentParser(add_help=False)
-    load_parser.add_argument("--fake", action="store_true")
+    tx_io = argparse.ArgumentParser(add_help=False)
+    tx_io.add_argument("--fake", action="store_true")
 
-    commands.add_parser("encode", help="encode .txt -> .hex", parents=[io_parser])
-    commands.add_parser("load", help="load .hex -> PCjr", parents=[io_parser, load_parser])
+    save_parser = argparse.ArgumentParser(add_help=False)
+    save_parser.add_argument("--mode",default="A")
+
+    commands.add_parser("encode", help="encode .txt -> .hex", parents=[file_io])
+    commands.add_parser("load", help="load .hex -> PCjr", parents=[file_io, tx_io])
+    commands.add_parser("save", help="save PCjr -> .raw", parents=[file_io, tx_io, save_parser])
 
 
     return parser
@@ -87,7 +101,9 @@ def main() -> None:
     elif args.command == "load":
         transport: Transport = FakeTransport() if args.fake else PigpioTransport()
         return load_py(args.infile, transport)
-
+    elif args.command == "save":
+        transport: Transport = FakeTransport() if args.fake else PigpioTransport()
+        return save_py(args.infile, args.mode, transport)
 
 if __name__ == "__main__":
     main()

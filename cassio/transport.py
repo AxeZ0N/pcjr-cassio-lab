@@ -10,6 +10,8 @@ imports stay inside its methods so ``import cassio`` works without pigpio.
 from __future__ import annotations
 
 from collections.abc import Sequence
+from contextlib import contextmanager
+import threading
 
 import time
 
