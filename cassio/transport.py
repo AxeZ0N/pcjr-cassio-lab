@@ -49,7 +49,7 @@ class Transport:
 
     def capture(self, name: str, mode: str = "A") -> list[Edge]:
         """Ask the PCjr to SAVE and return the captured edges."""
-        self._capture(name, mode)
+        return self._capture(name, mode)
 
     def _capture(self, name: str, mode: str = "A") -> list[Edge]:
         raise NotImplementedError("transport.capture")
@@ -189,13 +189,16 @@ class PigpioTransport(Transport):
         io = CassIO(pin=self.capture_pin)
 
         with io.setup() as capture:
-            emu.send_text(payload)
+            self._write(f'SAVE "{name}", {mode}\n')
             time.sleep(0.5)
-            logger.info(f"Started recording")
+            print("started recording")
             capture.wait()
 
         events = capture.events
-        return edges
+        print(len(events))
+        if not len(events):
+            raise RuntimeError("No events captured!")
+        return events
 
 
 class CassIO:
@@ -251,7 +254,7 @@ class CassIO:
         if not pi.connected:
             raise RuntimeError("Run 'sudo pigpiod' first!")
 
-        logger.debug(f"Pin: {self.pin}, "
+        print(f"Pin: {self.pin}, "
                      f"Idle: {self.idle_ms}, "
                      f"Glitch: {self.glitch_us}"
                      )

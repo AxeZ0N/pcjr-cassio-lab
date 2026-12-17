@@ -22,8 +22,8 @@ def save_py(name: str, mode: str, transport: Transport) -> None:
     """
     events = transport.capture(name, mode)
     with open(f"{name}.raw.test", 'w') as f: 
-        for e in events:
-            f.write(e + '\n')
+        for t,l in events:
+            f.write(f"{t},{l}\n")
 
     print(events)
 
