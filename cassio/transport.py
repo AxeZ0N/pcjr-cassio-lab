@@ -1,70 +1,180 @@
 """
 transport.py
-Base class with methods, also real and fake version for testing
+Hardware boundary for cassio.
+
+The base class defines the operations the CLI needs. Only
+PigpioTransport knows about pigpio and the PCjr keyboard emulator; those
+imports stay inside its methods so ``import cassio`` works without pigpio.
 """
-from .container import CasFile
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+
+import time
+
+from .blocks import Block
+from .capture import Edge
+from .timing import (
+    BIT_0_US,
+    BIT_1_US,
+    BLOCK_GAP_S,
+    BLOCK_GAP_US,
+    PILOT_BITS,
+    TRAILER_BITS,
+)
 
 class Transport:
-    """
-    Base methods for cassio w/ PCjr
-    """
-    capture_pin: int = 3
-    send_pin: int = 4
+    """Hardware-independent interface for cassette I/O."""
 
-    def keystrokes(self, payload):
-        from ..pycjr import PCjrEmulator
-        raise NotImplementedError
-
-    
-    def recieve(self, filename: str, mode: chr = 'A'):
-        import pigpio
-        """
-        Sends keystrokes to the PCjr, then captures the output
-        Input: filename
-        Output:
-            types 'SAVE "<filename>", <mode>\n'
-            Listens to B02 until EOF, then returns edge timestamps
-        """
-        raise NotImplementedError
+    def __init__(self, send_pin: int = 4, capture_pin: int = 3) -> None:
+        self.send_pin = send_pin
+        self.capture_pin = capture_pin
+        # Send duration in seconds. expected_s is set by send(); actual_s is
+        # only set by transports that can measure it, so None means "not
+        # measured" (FakeTransport always leaves it None).
+        self.expected_s: float | None = None
+        self.actual_s: float | None = None
 
 
-    def send(self, data: CasFile):
-        """
-        Sends keystrokes to the PCjr, then sends data
-        Input: data - CasFile with data to load to PCjr
-        Output:
-            types 'LOAD "CAS1:"\n'
-            sends data on A02
-        """
-        raise NotImplementedError
+    def send(self, blocks: Sequence[Block]) -> None:
+        """Play blocks to the PCjr cassette input."""
+        self.expected_s = self.estimate(blocks)
+        return self._send(blocks)
 
+    def capture(self, name: str, mode: str = "A") -> list[Edge]:
+        """Ask the PCjr to SAVE and return the captured edges."""
+        raise NotImplementedError("transport.capture")
 
-    def build_base_waves(self, idle_len) -> dict:
-        """
-        Builds the base waves for 0 and 1 bits
-        Returns:
-            A dict mapping {'0':wid_0, '1':wid_1}
-        """
-        raise NotImplementedError
+    def make_loop(self, wid: int, count: int) -> list[int]:
+        return [255, 0, wid, 255, 1, *count.to_bytes(2, 'little')]
 
+    def _send(self, blocks: Sequence[Block]) -> None:
+        raise NotImplementedError("transport.send")
 
-    def generate_pulses(self, block, idle_len=500_000) -> int:
-        """
-        Builds a pigpio.wave:
-            Pilot tone + sync bit
-            <block>
-            Footer
-            Idle delay (optional)
-        Returns:
-            An int representing the wave id
-        """
-        raise NotImplementedError
+    def estimate(self, blocks: Sequence[Block]) -> float:
+        """Expected playback time in seconds, excluding keystrokes and pre-roll."""
+        pilot_us = BIT_1_US * 2 * PILOT_BITS
+        tail_us = BIT_1_US * 2 * TRAILER_BITS
+        total_us = 0
+
+        for i, block in enumerate(blocks):
+            bits = block.to_bits()
+            total_us += pilot_us + tail_us
+            total_us += bits.count('1') * BIT_1_US * 2
+            total_us += bits.count('0') * BIT_0_US * 2
+            if i < len(blocks)-1:
+                total_us += BLOCK_GAP_US
+
+        return total_us / 1e6
+
 
 class PigpioTransport(Transport):
-        pass
+    """Transport backed by pigpiod and the PCjr IR keyboard emulator."""
 
-class FakeTransport:
-    def capture(self, filename: str, mode: chr = 'A', retval=None):
-        return retval
-    def send(self, data: CasFile, retval=None):
-        return retval
+    def _send(self, blocks: Sequence[Block]) -> None:
+        import pigpio
+        self._write('LOAD "CAS1:"\n')
+        time.sleep(0.5)
+
+        pi = pigpio.pi()
+        if not pi.connected:
+            raise RuntimeError("pigpiod not running; run: sudo pigpiod")
+        pi.set_mode(self.send_pin, pigpio.OUTPUT)
+
+        pi.wave_clear()
+        waves = self._init_waves(pi)
+
+        start = time.monotonic()
+
+        for i,block in enumerate(blocks):
+            pulses = [
+                    p
+                    for bit in block.to_bits()
+                    for p in waves['bits'][bit]
+                    ]
+            added = pi.wave_add_generic(pulses)
+            if added != len(pulses):
+                raise RuntimeError(
+                        f"wave_add_generic added {added} of {len(pulses)} pulses"
+                        )
+
+            tx = pi.wave_create()
+            if tx < 0:
+                raise RuntimeError(f"wave_create failed: {tx}")
+
+            chain = [*waves['pilot'], tx, *waves['trail']]
+            rc = pi.wave_chain(chain)
+            if rc != 0:
+                raise RuntimeError(f"wave_chain failed: {rc}")
+
+            while pi.wave_tx_busy(): time.sleep(0.01)
+
+            if i < len(blocks)-1: time.sleep(BLOCK_GAP_S)
+
+            pi.wave_delete(tx)
+
+        self.actual_s = time.monotonic() - start
+
+        pi.wave_clear()
+        pi.stop()
+
+    def _init_waves(self, pi):
+        """
+        Creates the composition waves for use later.
+
+        The returned dict has two value shapes:
+            'bits': {'0'|'1': list[pigpio.pulse]}  per-bit pulse lists
+            'pilot', 'trail': list[int]            wave-chain commands
+        """
+        import pigpio
+        mask = 1 << self.send_pin
+        def bit(half_us):
+            return [
+                    pigpio.pulse(mask, 0, half_us),
+                    pigpio.pulse(0, mask, half_us),
+                    ]
+
+        one_pulses = bit(BIT_1_US)
+        added = pi.wave_add_generic(one_pulses)
+        if added != len(one_pulses):
+            raise RuntimeError(
+                    f"wave_add_generic added {added} of {len(one_pulses)} pulses"
+                    )
+
+        one_bit = pi.wave_create()
+        if one_bit < 0:
+            raise RuntimeError(f"wave_create failed: {one_bit}")
+
+        return {
+            'bits': {'1': bit(BIT_1_US), '0': bit(BIT_0_US)},
+            'pilot': self.make_loop(one_bit, PILOT_BITS),
+            'trail': self.make_loop(one_bit, TRAILER_BITS),
+        }
+
+    def _write(self, payload: str) -> None:
+        from pycjr import PCjrEmulator
+        emu = None
+        try:
+            emu = PCjrEmulator()
+            emu.connect()
+            emu.send_text(payload)
+        finally:
+            if emu is not None:
+                emu.close()
+    
+
+class FakeTransport(Transport):
+    """In-memory transport for tests, implemented without hardware."""
+    def __init__(self, edges: Sequence[Edge] = ()) -> None:
+        super().__init__()
+        self.sent: list[list[Block]] = []
+        self.capture_calls: list[tuple[str, str]] = []
+        self.edges = list(edges)
+
+    def _send(self, blocks: Sequence[Block]) -> None:
+        self.sent.append(list(blocks))
+
+    def capture(self, name: str, mode: str = "A") -> list[Edge]:
+        self.capture_calls.append((name, mode))
+        return list(self.edges)

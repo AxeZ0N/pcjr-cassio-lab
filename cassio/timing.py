@@ -1,9 +1,19 @@
 """
 timing.py
 PCjr cassette pulse-width constants and classification.
+
+A bit is transmitted as two equal edge-to-edge half-periods: a one bit is
+two 500 us segments and a zero bit is two 250 us segments. Captures record
+both edges, so decoding must pair two identical symbols before emitting a
+bit. Do not halve these constants for a both-edge capture.
 """
 
+from __future__ import annotations
+
+from collections.abc import Iterable
 from enum import IntEnum
+from functools import wraps
+import time
 
 
 class Symbol(IntEnum):
@@ -13,15 +23,26 @@ class Symbol(IntEnum):
     UNKNOWN = 3
 
 
-# Nominal pulse durations in microseconds (full cycle / single-edge period).
-# Note: Halve these values (250 / 500 us) if capturing on BOTH rising and falling edges.
+# Edge-to-edge half-period durations in microseconds.
 BIT_0_US = 250
 BIT_1_US = 500
-IDLE_MIN_US = 500_000
 
-# Tolerance bounds for classifying noisy tape captures
+# Framing: the leader and trailer are runs of one bits.
+PILOT_BITS = 256 * 8
+TRAILER_BITS = 4 * 8
+
+# Minimum inter-block gap in captures, and the matching playback delay.
+BLOCK_GAP_US = 450_000
+BLOCK_GAP_S = BLOCK_GAP_US / 1_000_000
+
+# Idle / end-of-transmission threshold: 10 ms.
+IDLE_MIN_US = 10_000
+IDLE_MIN_S = IDLE_MIN_US / 1_000_000
+
+# Tolerance bounds for classifying noisy tape captures.
 BIT_0_RANGE = (150, 350)
 BIT_1_RANGE = (400, 600)
+BIT_THRESH = 375 # Identical to PCjr actual READ_BYTE ROM code
 
 
 def classify(us: int) -> Symbol:
@@ -35,8 +56,8 @@ def classify(us: int) -> Symbol:
     return Symbol.UNKNOWN
 
 
-def symbol_to_us(sym: Symbol) -> int:
-    """Returns the nominal duration in microseconds for a given symbol."""
+def symbol_to_us(sym: Symbol) -> int | None:
+    """Returns the nominal edge-to-edge duration for a symbol."""
     if sym == Symbol.BIT_0:
         return BIT_0_US
     if sym == Symbol.BIT_1:
@@ -45,3 +66,19 @@ def symbol_to_us(sym: Symbol) -> int:
         return None
     if sym == Symbol.IDLE:
         return IDLE_MIN_US
+
+
+def bits_to_durations(bits: Iterable[int]) -> list[int]:
+    """
+    Input: bit values, one 0 or 1 per bit.
+    Output: edge-to-edge durations, two equal half-periods per bit.
+    """
+    raise NotImplementedError("timing.bits_to_durations")
+
+
+def durations_to_bits(durations: Iterable[int]) -> list[int]:
+    """
+    Input: edge-to-edge durations in capture order.
+    Output: bit values, pairing two identical symbols per bit.
+    """
+    raise NotImplementedError("timing.durations_to_bits")

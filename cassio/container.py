@@ -3,9 +3,15 @@ container.py
 Definitions for various structures of cassio formats.
 Also handles rendering to ASCII
 """
+
 from __future__ import annotations
+
 from dataclasses import dataclass
 from enum import IntEnum
+
+HEADER_MARKER = 0xA5
+HEADER_SIZE = 17
+NAME_SIZE = 8
 
 
 class FileType(IntEnum):
@@ -18,47 +24,58 @@ class FileType(IntEnum):
     ASCII = 0x40
     BASIC = 0x80
 
+
 @dataclass(frozen=True)
 class Header:
     """
-    Header block from a cassio transmission
+    Header block from a cassio transmission.
     """
-    version: bytes
-    raw_name: bytes
+    name: str
     kind: FileType
-    size: bytes
-    load_seg: bytes
-    load_offset: bytes
-    reserved: bytes = bytes([0])
-
-    @property
-    def name(self) -> str:
-        return self.raw_name.decode("ascii", errors="replace")
+    size: int
+    load_seg: int
+    load_offset: int
+    reserved: int = 0
 
     @classmethod
-    def from_bytes(cls, raw_bytes) -> Header:
-        fields = [
-                raw_bytes[0:1],              # version 1 byte
-                raw_bytes[1:9],                 # raw_name 8 bytes
-                FileType(raw_bytes[9]),         # kind 1 byte
-                raw_bytes[11:9:-1],    # data size 2 bytes
-                raw_bytes[13:11:-1],   # load seg 2 bytes
-                raw_bytes[15:13:-1],   # load offset 2 bytes
-                raw_bytes[16:17],
-                #raw_bytes[18:20],               # CRC 2 bytes, unused
-                ]
-        return Header(*fields)
+    def from_bytes(cls, raw: bytes) -> Header:
+        if len(raw) < HEADER_SIZE:
+            raise ValueError(f"header must be at least {HEADER_SIZE} bytes")
+        if raw[0] != HEADER_MARKER:
+            raise ValueError("header must start with 0xa5")
+
+        name = raw[1:1 + NAME_SIZE].decode("ascii").rstrip()
+        kind = FileType(raw[9])
+        size = int.from_bytes(raw[10:12], "little")
+        load_seg = int.from_bytes(raw[12:14], "little")
+        load_offset = int.from_bytes(raw[14:16], "little")
+        reserved = raw[16]
+
+        return cls(name, kind, size, load_seg, load_offset, reserved)
 
     def to_bytes(self) -> bytes:
+        name = self.name.encode("ascii")
+        if len(name) > NAME_SIZE:
+            raise ValueError(f"name is {len(name)} bytes, max is {NAME_SIZE}")
+        if not 0 <= self.size <= 0xFFFF:
+            raise ValueError("size must fit in 2 bytes")
+        if not 0 <= self.load_seg <= 0xFFFF:
+            raise ValueError("load_seg must fit in 2 bytes")
+        if not 0 <= self.load_offset <= 0xFFFF:
+            raise ValueError("load_offset must fit in 2 bytes")
+        if not 0 <= self.reserved <= 0xFF:
+            raise ValueError("reserved must fit in 1 byte")
+
         return b"".join([
-            self.version,
-            self.raw_name,
-            self.kind.to_bytes(),
-            self.size[::-1],
-            self.load_seg[::-1],
-            self.load_offset[::-1],
-            self.reserved,
+            bytes([HEADER_MARKER]),
+            name.ljust(NAME_SIZE, b" "),
+            int(self.kind).to_bytes(1, "big"),
+            self.size.to_bytes(2, "little"),
+            self.load_seg.to_bytes(2, "little"),
+            self.load_offset.to_bytes(2, "little"),
+            self.reserved.to_bytes(1, "big"),
         ])
+
 
 @dataclass(frozen=True)
 class Record:
@@ -68,6 +85,7 @@ class Record:
     data: bytes
     last: bool
 
+
 @dataclass(frozen=True)
 class CasFile:
     """
@@ -76,27 +94,8 @@ class CasFile:
     header: Header
     records: tuple[Record, ...]
 
-    def to_string(self,):
-        """
-        Pulls file data from Header and records
-        Header:
-            Encoding
-            File Type
-            File Name
-            Data Length
-            Data Offset
-            Data Segment
-            CRC
-            Data
-        Data:
-            Data Length
-            CRC
-            Data
-        """
-        raise NotImplementedError("to_string is not implemented")
 
-
-def render_container(file: CasFile) -> bytes:
+def render_container(file: CasFile) -> str:
     """
     Turns a CasFile into a normal text file:
         {TBD}
@@ -128,15 +127,15 @@ def parse_container(text: str) -> CasFile:
         raise ValueError("header must be 19 0x tokens")
 
     hdr_bytes = bytes(int(t, 16) for t in tokens)
-    if hdr_bytes[0] != 0xa5:
+    if hdr_bytes[0] != HEADER_MARKER:
         raise ValueError("header must start with 0xa5")
 
     if not data.endswith('\n'):
         raise ValueError("record must end with a line ending")
 
     payload = data.replace('\n', '\r').encode('ascii')
-    header = Header.from_bytes(hdr_bytes)
-    if int.from_bytes(header.size) != len(payload):
+    header = Header.from_bytes(hdr_bytes[:HEADER_SIZE])
+    if header.size != len(payload):
         raise ValueError("header size does not match payload")
 
     return CasFile(header, (Record(payload, True),))

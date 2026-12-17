@@ -2,6 +2,8 @@
 blocks.py
 Handles the structure and translation of different blocks, mainly header and data
 """
+from __future__ import annotations
+
 from .container import CasFile
 from dataclasses import dataclass
 
@@ -21,18 +23,28 @@ class Block:
         if (len(self.data), len(self.crc), self.sync) != (256, 2, 0x16):
             raise ValueError("block must be 256 data bytes, 2 CRC bytes, sync 0x16")
 
-    def render(self):
+    def render(self) -> str:
+        """Always use Block.render() for transforms"""
         return '0 ' + ' '.join([hex(self.sync)] + [hex(b) for b in self.data + self.crc])
 
     @classmethod
-    def parse(cls, raw: str):
+    def parse(cls, raw: str) -> Block:
         tokens = raw.split()
+        if tokens[0:2] != ['0', '0x16']:
+            raise ValueError("All TX blocks must begin with the sync bits: '0 0x16'")
+        if len(tokens) != 260:
+            raise ValueError("All TX blocks must be exactly 259 bytes + 1 bit")
+
         sync = int(tokens[1], 16)
         data = bytes(int(t, 16) for t in tokens[2:-2])
         crc = bytes(int(t, 16) for t in tokens[-2:])
 
         return Block(data, crc, sync)
-        
+
+    def to_bits(self) -> str:
+        return "0" + f"{self.sync:08b}" + "".join(
+                f"{byte:08b}" for byte in self.data + self.crc
+                )       
 
 def pad_crc(data, padding=0):
     """
@@ -50,6 +62,7 @@ def pad_crc(data, padding=0):
     crc_bytes = (~rem & 0xFFFF).to_bytes(2, 'big')
 
     return padded, crc_bytes
+
 
 def encode_blocks(file: CasFile) -> list[Block]:
     """
@@ -77,6 +90,7 @@ def encode_blocks(file: CasFile) -> list[Block]:
     data_pad, data_crc = pad_crc(data_payload, padding=0)
 
     return [Block(header_pad, header_crc), Block(data_pad, data_crc)]
+
 
 def decode_blocks(blocks: list[Block]) -> CasFile:
     """

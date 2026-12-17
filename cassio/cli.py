@@ -1,45 +1,47 @@
 """
 cli.py
-Interface to the functions of cassio
-Options:
-    --save [file: max 8 chars]
-        Saves the currently loaded program from PCjr -> Pi
-    --load [file: *.cas]
-        Loads the .cas file Pi -> PCjr
-    --encode [file: *.cas]
-        Outputs raw hex data to be sent to PCjr
-    --decode [file: *.raw]
-        Outputs raw hex data from PCjr
-    --inspect [file: *.cas]
-        Outputs file properties and info in csv
-"""
-import argparse, sys
+Interface to the functions of cassio.
 
-from . import blocks
+Commands:
+    encode    .txt -> .hex
+    load      .hex -> PCjr
+"""
+
+import argparse
+import sys
+
+from .blocks import Block
+from .transport import Transport, FakeTransport, PigpioTransport
 
 STDIN = "/dev/stdin"
 STDOUT = "/dev/stdout"
 
 
-def load_py(args):
+def load_py(infile: str, transport: Transport) -> None:
     """
-    <filename>.cas -> .blocks -> .raw -> 'LOAD "CAS1:' -> send
+    .hex -> list[Block] -> transport.send(blocks)
     """
-    raise NotImplementedError("transport slice")
+    with open(infile, 'r') as f: lines = f.read().strip().splitlines()
+
+    tx_blocks = [Block.parse(b) for b in lines]
+    transport.send(tx_blocks)
+
+    if transport.actual_s:
+        print(f"Actual tx time: {transport.actual_s:.3f}", file=sys.stderr)
+    else:
+        for i,b in enumerate(transport.sent[0]):
+            print(f"Block #{i}:\n{b.render()}")
+    print(f"Expected tx time: {transport.expected_s:.3f}", file=sys.stderr)
 
 
-def save_py(args):
-    """
-    'SAVE "<filename>", <mode>' -> recieve -> .raw -> .blocks -> <filename>.cas
-    """
-    raise NotImplementedError("transport slice")
 
 
-def encode_py(infile, outfile):
+def encode_py(infile: str, outfile: str) -> None:
     """
     <filename> -> .hex
     Read file bytes
     """
+    from . import blocks
     from .container import parse_container
 
     with open(infile, 'r') as f: lines = f.read()
@@ -48,25 +50,10 @@ def encode_py(infile, outfile):
     blocks_list = blocks.encode_blocks(casfile)
     out = '\n'.join([b.render() for b in blocks_list]) + '\n'
 
-    with open(outfile, 'w') as f:
-        f.write(out)
+    with open(outfile, 'w') as f: f.write(out)
 
 
-def decode_py(args):
-    """
-    .raw -> <filename>
-    """
-    raise NotImplementedError("decode slice")
-
-
-def inspect_py(args):
-    """
-    .cas -> csv (or stdout)
-    """
-    raise NotImplementedError("inspect slice")
-
-
-def build_parser():
+def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser()
     commands = parser.add_subparsers(dest="command", required=True)
 
@@ -74,11 +61,17 @@ def build_parser():
     io_parser.add_argument("-i", "--infile", default=STDIN)
     io_parser.add_argument("-o", "--outfile", default=STDOUT)
 
+    load_parser = argparse.ArgumentParser(add_help=False)
+    load_parser.add_argument("--fake", action="store_true")
+
     commands.add_parser("encode", help="encode .txt -> .hex", parents=[io_parser])
+    commands.add_parser("load", help="load .hex -> PCjr", parents=[io_parser, load_parser])
+
+
     return parser
 
 
-def main():
+def main() -> None:
     parser = build_parser()
     args = parser.parse_args()
 
@@ -92,6 +85,9 @@ def main():
 
     if args.command == "encode":
         return encode_py(args.infile, args.outfile)
+    elif args.command == "load":
+        transport: Transport = FakeTransport() if args.fake else PigpioTransport()
+        return load_py(args.infile, transport)
 
 
 if __name__ == "__main__":
