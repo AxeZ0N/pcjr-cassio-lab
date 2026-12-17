@@ -30,9 +30,8 @@ def load_py(infile: str, transport: Transport) -> None:
         print(f"Actual tx time: {transport.actual_s:.3f}", file=sys.stderr)
     else:
         for i,b in enumerate(transport.sent[0]):
-            print(f"Block #{i}:\n{b.render()}")
+            print(f"Block #{i}:\n{b.render()}", file=sys.stderr)
     print(f"Expected tx time: {transport.expected_s:.3f}", file=sys.stderr)
-
 
 
 
