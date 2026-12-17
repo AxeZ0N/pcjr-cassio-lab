@@ -306,7 +306,7 @@ class PCjrIRSender:
         if wid < 0:
             raise RuntimeError(f"wave_create failed: {wid}")
         rc = self.pi.wave_send_once(wid)
-        if rc != 0:
+        if rc < 0:
             raise RuntimeError(f"wave_send_once failed: {rc}")
         while self.pi.wave_tx_busy():
             time.sleep(0.005)
