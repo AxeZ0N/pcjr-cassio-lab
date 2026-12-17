@@ -26,7 +26,7 @@ def load_py(infile: str, transport: Transport) -> None:
     tx_blocks = [Block.parse(b) for b in lines]
     transport.send(tx_blocks)
 
-    if transport.actual_s:
+    if transport.actual_s is not None:
         print(f"Actual tx time: {transport.actual_s:.3f}", file=sys.stderr)
     else:
         for i,b in enumerate(transport.sent[0]):

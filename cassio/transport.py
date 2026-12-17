@@ -39,6 +39,8 @@ class Transport:
 
     def send(self, blocks: Sequence[Block]) -> None:
         """Play blocks to the PCjr cassette input."""
+        if not blocks:
+            raise ValueError("no blocks to send")
         self.expected_s = self.estimate(blocks)
         return self._send(blocks)
 
@@ -74,50 +76,64 @@ class PigpioTransport(Transport):
 
     def _send(self, blocks: Sequence[Block]) -> None:
         import pigpio
-        self._write('LOAD "CAS1:"\n')
-        time.sleep(0.5)
-
         pi = pigpio.pi()
         if not pi.connected:
             raise RuntimeError("pigpiod not running; run: sudo pigpiod")
-        pi.set_mode(self.send_pin, pigpio.OUTPUT)
 
-        pi.wave_clear()
-        waves = self._init_waves(pi)
-
-        start = time.monotonic()
-
-        for i,block in enumerate(blocks):
-            pulses = [
-                    p
-                    for bit in block.to_bits()
-                    for p in waves['bits'][bit]
-                    ]
-            added = pi.wave_add_generic(pulses)
-            if added != len(pulses):
+        try:
+            rc = pi.set_mode(self.send_pin, pigpio.OUTPUT)
+            if rc != 0:
                 raise RuntimeError(
-                        f"wave_add_generic added {added} of {len(pulses)} pulses"
+                        f"set_mode(GPIO{self.send_pin}, OUTPUT) failed: {rc}"
                         )
 
-            tx = pi.wave_create()
-            if tx < 0:
-                raise RuntimeError(f"wave_create failed: {tx}")
+            # PCjrIRSender uses the same wave engine and clears all waves, so
+            # audio waves must be created after the LOAD keystrokes.
+            self._write('LOAD "CAS1:"\n')
+            time.sleep(0.5)
 
-            chain = [*waves['pilot'], tx, *waves['trail']]
-            rc = pi.wave_chain(chain)
+            rc = pi.wave_clear()
             if rc != 0:
-                raise RuntimeError(f"wave_chain failed: {rc}")
+                raise RuntimeError(f"wave_clear failed: {rc}")
+            waves = self._init_waves(pi)
 
-            while pi.wave_tx_busy(): time.sleep(0.01)
+            start = time.monotonic()
 
-            if i < len(blocks)-1: time.sleep(BLOCK_GAP_S)
+            for i,block in enumerate(blocks):
+                pulses = [
+                        p
+                        for bit in block.to_bits()
+                        for p in waves['bits'][bit]
+                        ]
+                added = pi.wave_add_generic(pulses)
+                if added != len(pulses):
+                    raise RuntimeError(
+                            f"wave_add_generic added {added} of {len(pulses)} pulses"
+                            )
 
-            pi.wave_delete(tx)
+                tx = pi.wave_create()
+                if tx < 0:
+                    raise RuntimeError(f"wave_create failed: {tx}")
 
-        self.actual_s = time.monotonic() - start
+                chain = [*waves['pilot'], tx, *waves['trail']]
+                rc = pi.wave_chain(chain)
+                if rc != 0:
+                    raise RuntimeError(f"wave_chain failed: {rc}")
 
-        pi.wave_clear()
-        pi.stop()
+                while pi.wave_tx_busy(): time.sleep(0.01)
+
+                if i < len(blocks)-1: time.sleep(BLOCK_GAP_S)
+
+                rc = pi.wave_delete(tx)
+                if rc != 0:
+                    raise RuntimeError(f"wave_delete({tx}) failed: {rc}")
+
+            self.actual_s = time.monotonic() - start
+        finally:
+            try:
+                pi.wave_clear()
+            finally:
+                pi.stop()
 
     def _init_waves(self, pi):
         """

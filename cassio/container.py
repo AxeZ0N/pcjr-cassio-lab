@@ -39,12 +39,14 @@ class Header:
 
     @classmethod
     def from_bytes(cls, raw: bytes) -> Header:
-        if len(raw) < HEADER_SIZE:
-            raise ValueError(f"header must be at least {HEADER_SIZE} bytes")
+        if len(raw) != HEADER_SIZE:
+            raise ValueError(
+                    f"header must be exactly {HEADER_SIZE} bytes, got {len(raw)}"
+                    )
         if raw[0] != HEADER_MARKER:
             raise ValueError("header must start with 0xa5")
 
-        name = raw[1:1 + NAME_SIZE].decode("ascii").rstrip()
+        name = raw[1:1 + NAME_SIZE].decode("ascii").rstrip(" ")
         kind = FileType(raw[9])
         size = int.from_bytes(raw[10:12], "little")
         load_seg = int.from_bytes(raw[12:14], "little")
@@ -54,6 +56,8 @@ class Header:
         return cls(name, kind, size, load_seg, load_offset, reserved)
 
     def to_bytes(self) -> bytes:
+        if not isinstance(self.kind, FileType):
+            raise ValueError(f"kind must be a FileType, got {self.kind!r}")
         name = self.name.encode("ascii")
         if len(name) > NAME_SIZE:
             raise ValueError(f"name is {len(name)} bytes, max is {NAME_SIZE}")

@@ -5,7 +5,16 @@ Handles the structure and translation of different blocks, mainly header and dat
 from __future__ import annotations
 
 from .container import CasFile
+from .crc import update_crc
 from dataclasses import dataclass
+
+
+def crc_bytes(data: bytes) -> bytes:
+    """CRC-16-CCITT over data, complemented and big-endian."""
+    rem = 0xFFFF
+    for byte in data:
+        rem = update_crc(rem, byte)
+    return (~rem & 0xFFFF).to_bytes(2, "big")
 
 @dataclass(frozen=True)
 class Block: 
@@ -22,6 +31,11 @@ class Block:
     def __post_init__(self):
         if (len(self.data), len(self.crc), self.sync) != (256, 2, 0x16):
             raise ValueError("block must be 256 data bytes, 2 CRC bytes, sync 0x16")
+        expected = crc_bytes(self.data)
+        if self.crc != expected:
+            raise ValueError(
+                    f"block CRC mismatch: expected {expected.hex()}, got {self.crc.hex()}"
+                    )
 
     def render(self) -> str:
         """Always use Block.render() for transforms"""
@@ -50,18 +64,10 @@ def pad_crc(data, padding=0):
     """
     Pads data to 256, calculates and appends the CRC
     """
-    from .crc import update_crc
     if len(data) > 256:
         raise ValueError(f"payload is {len(data)} bytes, max is 256")
     padded = data + bytes([padding]) * (256-len(data))
-
-    rem = 0xFFFF
-    for bits in padded:
-        rem = update_crc(rem, bits)
-
-    crc_bytes = (~rem & 0xFFFF).to_bytes(2, 'big')
-
-    return padded, crc_bytes
+    return padded, crc_bytes(padded)
 
 
 def encode_blocks(file: CasFile) -> list[Block]:
@@ -75,6 +81,8 @@ def encode_blocks(file: CasFile) -> list[Block]:
         raise ValueError("this slice: exactly one record")
 
     record = file.records[0]
+    if record.last is not True:
+        raise ValueError("this slice: record must be marked last")
     if not record.data:
         raise ValueError("this slice: non-empty payload")
     if len(record.data) > 254:

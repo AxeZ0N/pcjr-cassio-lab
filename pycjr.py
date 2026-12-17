@@ -199,8 +199,12 @@ class PCjrIRSender:
         self.pi = pigpio.pi()
         if not self.pi.connected:
             raise RuntimeError("pigpiod not running; run: sudo pigpiod")
-        self.pi.set_mode(self.gpio, pigpio.OUTPUT)
-        self.pi.write(self.gpio, 0)  # active-high idle = LED off
+        rc = self.pi.set_mode(self.gpio, pigpio.OUTPUT)
+        if rc != 0:
+            raise RuntimeError(f"set_mode(GPIO{self.gpio}, OUTPUT) failed: {rc}")
+        rc = self.pi.write(self.gpio, 0)  # active-high idle = LED off
+        if rc != 0:
+            raise RuntimeError(f"write(GPIO{self.gpio}, 0) failed: {rc}")
         return self
 
     def close(self):
@@ -301,7 +305,9 @@ class PCjrIRSender:
         wid = self.pi.wave_create()
         if wid < 0:
             raise RuntimeError(f"wave_create failed: {wid}")
-        self.pi.wave_send_once(wid)
+        rc = self.pi.wave_send_once(wid)
+        if rc != 0:
+            raise RuntimeError(f"wave_send_once failed: {rc}")
         while self.pi.wave_tx_busy():
             time.sleep(0.005)
         self.pi.wave_delete(wid)
