@@ -20,9 +20,9 @@ uv run -m cassio decode -i hi.raw -o hi.txt   # next
 
 | File | Owns |
 |---|---|
-| `container.py` | `Header`, `Record`, `CasFile`, `.txt` parse/render |
+| `casfile.py` | `Header`, `Record`, `CasFile`, `.txt` parse/render |
 | `blocks.py` | `Block` de/encoding, block CRC |
-| `timing.py` | bit periods, classification, durations <-> bits |
-| `capture.py` | `Edge`, `.raw` I/O, block splitting |
+| `framing.py` | bit periods, classification, durations <-> bits |
+| `raw.py` | `Edge`, `.raw` I/O, block splitting |
 | `transport.py` | pigpio send/capture, `FakeTransport` |
 | `cli.py` | `encode`, `load`, `decode`, `save`, `inspect` |

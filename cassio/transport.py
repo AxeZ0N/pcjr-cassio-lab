@@ -14,8 +14,8 @@ from collections.abc import Sequence
 import time
 
 from .blocks import Block
-from .capture import Edge
-from .timing import (
+from .raw import Edge
+from .framing import (
     BIT_0_US,
     BIT_1_US,
     BLOCK_GAP_S,

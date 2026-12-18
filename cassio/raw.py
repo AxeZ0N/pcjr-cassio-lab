@@ -1,5 +1,5 @@
 """
-capture.py
+raw.py
 Raw edge-capture CSV I/O and block splitting.
 
 An Edge is one GPIO transition: ``tick_us`` is the absolute timestamp and
@@ -12,7 +12,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from typing import TextIO
-from .timing import BLOCK_GAP_US, PILOT_BITS, TRAILER_BITS, BLOCK_BITS
+from .framing import BLOCK_GAP_US, PILOT_BITS, TRAILER_BITS, BLOCK_BITS
 
 class DecodeError(Exception): pass
 
@@ -29,7 +29,7 @@ def read_raw(stream: TextIO) -> list[Edge]:
     Input: a text stream of ``tick_us,level`` lines.
     Output: the captured edges in file order.
     """
-    raise NotImplementedError("capture.read_raw")
+    raise NotImplementedError("raw.read_raw")
 
 
 def write_raw(edges: Iterable[Edge], stream: TextIO) -> None:
@@ -37,7 +37,7 @@ def write_raw(edges: Iterable[Edge], stream: TextIO) -> None:
     Input: captured edges and a writable text stream.
     Output: ``tick_us,level`` lines written to the stream.
     """
-    raise NotImplementedError("capture.write_raw")
+    raise NotImplementedError("raw.write_raw")
 
 
 def half_bits_to_bits(half_bits: list[int]) -> str:
@@ -72,4 +72,4 @@ def split_blocks(
     while i < len(edges):
         if edges[i] > BLOCK_GAP_US: return edges[:i], edges[i+1:]
         i += 1
-    raise NotImplementedError("capture.split_blocks")
+    raise NotImplementedError("raw.split_blocks")

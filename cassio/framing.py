@@ -1,5 +1,5 @@
 """
-timing.py
+framing.py
 PCjr cassette pulse-width constants and classification.
 
 A bit is transmitted as two equal edge-to-edge half-periods: a one bit is
@@ -74,7 +74,7 @@ def bits_to_durations(bits: Iterable[int]) -> list[int]:
     Input: bit values, one 0 or 1 per bit.
     Output: edge-to-edge durations, two equal half-periods per bit.
     """
-    raise NotImplementedError("timing.bits_to_durations")
+    raise NotImplementedError("framing.bits_to_durations")
 
 
 def durations_to_bits(durations: Iterable[int]) -> list[int]:
@@ -84,5 +84,5 @@ def durations_to_bits(durations: Iterable[int]) -> list[int]:
     """
     bits = [classify(d) for d in durations][1:]
     if 3 in bits or 2 in bits:
-        raise NotImplementedError("timing.durations_to_bits")
+        raise NotImplementedError("framing.durations_to_bits")
     return bits

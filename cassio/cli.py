@@ -13,7 +13,7 @@ import sys
 from .blocks import Block
 from .transport import Transport, FakeTransport, PigpioTransport
 
-from . import capture, timing, container
+from . import raw, framing, casfile
 
 STDIN = "/dev/stdin"
 STDOUT = "/dev/stdout"
@@ -50,34 +50,34 @@ def decode_py(infile: str, outfile: str, stop_after: str) -> None:
     from itertools import pairwise
     diffs = [(last-nxt) for nxt,last in pairwise(edges)]
 
-    header, data = capture.split_blocks(diffs)
+    header, data = raw.split_blocks(diffs)
     print(f"Header: {len(header)}, Data: {len(data)}")
-    header_halves = timing.durations_to_bits(header)
-    header_bits = capture.half_bits_to_bits(header_halves)
+    header_halves = framing.durations_to_bits(header)
+    header_bits = raw.half_bits_to_bits(header_halves)
     print(f"Header: {len(header_bits)}")
-    h_pilot, h_data, h_trail = capture.sync_block(header_bits)
+    h_pilot, h_data, h_trail = raw.sync_block(header_bits)
 
     h_data = bytearray(int(h_data[:], 2).to_bytes(len(h_data[:]) // 8, 'big'))
 
-    hb = container.Header.from_bytes(h_data[1:18])
+    hb = casfile.Header.from_bytes(h_data[1:18])
     print(hb)
 
     print("data")
 
-    data_halves = timing.durations_to_bits(data)
-    data_bits = capture.half_bits_to_bits(data_halves)
+    data_halves = framing.durations_to_bits(data)
+    data_bits = raw.half_bits_to_bits(data_halves)
     print(f"Data: {len(data_bits)}")
-    d_pilot, d_data, d_trail = capture.sync_block(data_bits)
+    d_pilot, d_data, d_trail = raw.sync_block(data_bits)
 
     d_data = bytearray(int(d_data[:], 2).to_bytes(len(d_data[:]) // 8, 'big'))
 
-    db = container.Record(d_data[1:],True)
+    db = casfile.Record(d_data[1:],True)
     print(db)
 
-    casfile = container.CasFile(hb,[db,])
-    print(casfile)
+    cas_file = casfile.CasFile(hb,[db,])
+    print(cas_file)
     with open(outfile, 'w') as f:
-        f.write(render_container(casfile))
+        f.write(render_container(cas_file))
 
     """
     input is .raw: 'tick, level\n' lines
@@ -102,7 +102,7 @@ def encode_py(infile: str, outfile: str) -> None:
     Read file bytes
     """
     from . import blocks
-    from .container import parse_container
+    from .casfile import parse_container
 
     with open(infile, 'r') as f: lines = f.read()
 

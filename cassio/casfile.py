@@ -1,5 +1,5 @@
 """
-container.py
+casfile.py
 Definitions for various structures of cassio formats.
 Also handles rendering to ASCII
 """

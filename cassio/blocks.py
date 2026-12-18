@@ -4,7 +4,7 @@ Handles the structure and translation of different blocks, mainly header and dat
 """
 from __future__ import annotations
 
-from .container import CasFile
+from .casfile import CasFile
 from .crc import update_crc
 from dataclasses import dataclass
 

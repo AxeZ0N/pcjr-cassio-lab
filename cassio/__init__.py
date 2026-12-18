@@ -1,6 +1,6 @@
 from .blocks import Block, decode_blocks, encode_blocks
-from .capture import Edge, read_raw, split_blocks, write_raw
-from .container import (
+from .raw import Edge, read_raw, split_blocks, write_raw
+from .casfile import (
     CasFile,
     FileType,
     Header,
@@ -9,7 +9,7 @@ from .container import (
     render_container,
 )
 from .crc import update_crc
-from .timing import (
+from .framing import (
     Symbol,
     bits_to_durations,
     classify,
