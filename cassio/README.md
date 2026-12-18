@@ -21,7 +21,8 @@ uv run -m cassio decode -i hi.raw -o hi.txt   # next
 | File | Owns |
 |---|---|
 | `casfile.py` | `Header`, `Record`, `CasFile`, `.txt` parse/render |
-| `blocks.py` | `Block` de/encoding, block CRC |
+| `crc.py` | `crc16` |
+| `blocks.py` | `HeaderBlock`, `DataBlock`, `PaddedBlock`; pad/unpad; `.hex` |
 | `framing.py` | bit periods, classification, durations <-> bits |
 | `raw.py` | `Edge`, `.raw` I/O, block splitting |
 | `transport.py` | pigpio send/capture, `FakeTransport` |

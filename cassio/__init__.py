@@ -1,4 +1,4 @@
-from .blocks import Block, decode_blocks, encode_blocks
+from .blocks import DataBlock, HeaderBlock, PaddedBlock
 from .raw import Edge, read_raw, split_blocks, write_raw
 from .casfile import (
     CasFile,
@@ -8,7 +8,7 @@ from .casfile import (
     parse_container,
     render_container,
 )
-from .crc import update_crc
+from .crc import crc16
 from .framing import (
     Symbol,
     bits_to_durations,
@@ -19,26 +19,26 @@ from .framing import (
 from .transport import FakeTransport, PigpioTransport, Transport
 
 __all__ = [
-    "Block",
     "CasFile",
+    "DataBlock",
     "Edge",
     "FakeTransport",
     "FileType",
     "Header",
+    "HeaderBlock",
+    "PaddedBlock",
     "PigpioTransport",
     "Record",
     "Symbol",
     "Transport",
     "bits_to_durations",
     "classify",
-    "decode_blocks",
+    "crc16",
     "durations_to_bits",
-    "encode_blocks",
     "parse_container",
     "read_raw",
     "render_container",
     "split_blocks",
     "symbol_to_us",
-    "update_crc",
     "write_raw",
 ]
