@@ -161,6 +161,7 @@ if __name__ == "__main__":
         events = import_file(sys.stdin)
     else:
         events = import_file(source)
+
     diffs = to_diffs(events)
     if operation == 'diffs':
         out = ' '.join([str(d) for d in diffs])
@@ -175,6 +176,7 @@ if __name__ == "__main__":
         for block in other_blocks:
             out = ' '.join([str(b) for b in block])
             print(out)
+        print(f"Total block len: {(len(header_block)+len(other_blocks))//8}")
         exit()
 
     header_bytes, *other_bytes = to_bytes(header_block), [to_bytes(*b) for b in other_blocks][0]
@@ -184,6 +186,7 @@ if __name__ == "__main__":
         for block in other_bytes:
             out = ' '.join([str(hex(int(b,2))) for b in block[:-4]])
             print(out)
+        print(f"Total bytes: {len(header_bytes)+len(other_bytes)}")
         exit()
         
     footer_crc(header_bytes)

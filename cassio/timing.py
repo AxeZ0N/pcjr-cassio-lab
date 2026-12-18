@@ -30,6 +30,7 @@ BIT_1_US = 500
 # Framing: the leader and trailer are runs of one bits.
 PILOT_BITS = 256 * 8
 TRAILER_BITS = 4 * 8
+BLOCK_BITS = 259 * 8
 
 # Minimum inter-block gap in captures, and the matching playback delay.
 BLOCK_GAP_US = 450_000
@@ -81,4 +82,7 @@ def durations_to_bits(durations: Iterable[int]) -> list[int]:
     Input: edge-to-edge durations in capture order.
     Output: bit values, pairing two identical symbols per bit.
     """
-    raise NotImplementedError("timing.durations_to_bits")
+    bits = [classify(d) for d in durations][1:]
+    if 3 in bits or 2 in bits:
+        raise NotImplementedError("timing.durations_to_bits")
+    return bits

@@ -104,6 +104,8 @@ def render_container(file: CasFile) -> str:
     Turns a CasFile into a normal text file:
         {TBD}
     """
+    header = file.header.to_bytes()
+    data = file.record[0]
     raise NotImplementedError("render to .txt is not implemented")
 
 
