@@ -1,14 +1,14 @@
 
 def test_crc(infile, expected):
     with open(infile, 'r') as f:
-        lines = f.read().strip().splitlines()
-    header,data = lines
-    tokens = header.split()
-    data_bytes = tokens[2:-2]
+        blocks = f.read().strip().splitlines()
+    tokens = [b.split() for b in blocks]
 
     from cassio.crc import crc16
-    final = crc16(data_bytes)
-    assert final == expected, f"{final} != {expected}"
+    for bb in tokens:
+        final, file = crc16(bb[2:-2]), bytes([int(b,16) for b in bb[-2:]])
+        print(f"Final: {final.hex()}, File: {file.hex()}")
+        assert final == file
 
 if __name__ == "__main__":
     test_crc("hi.hex", bytes([0x31,0x8e]))
