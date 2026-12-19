@@ -1,13 +1,15 @@
 """
 casfile.py
-Definitions for various structures of cassio formats.
-Also handles rendering to ASCII
+Logical cassette files and their clean ``.txt`` representation.
 """
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import IntEnum
+
+from .blocks import DataBlock, HeaderBlock
 
 HEADER_MARKER = 0xA5
 HEADER_SIZE = 17
@@ -15,9 +17,8 @@ NAME_SIZE = 8
 
 
 class FileType(IntEnum):
-    """
-    Encoding style of a given cassio transmission
-    """
+    """Encoding style of a cassette file."""
+
     DATA = 0x00
     MEMORY = 0x01
     PROTECTED = 0x20
@@ -27,9 +28,8 @@ class FileType(IntEnum):
 
 @dataclass(frozen=True)
 class Header:
-    """
-    Header block from a cassio transmission.
-    """
+    """Header block from a cassette file."""
+
     name: str
     kind: FileType
     size: int
@@ -41,8 +41,8 @@ class Header:
     def from_bytes(cls, raw: bytes) -> Header:
         if len(raw) != HEADER_SIZE:
             raise ValueError(
-                    f"header must be exactly {HEADER_SIZE} bytes, got {len(raw)}"
-                    )
+                f"header must be exactly {HEADER_SIZE} bytes, got {len(raw)}"
+            )
         if raw[0] != HEADER_MARKER:
             raise ValueError("header must start with 0xa5")
 
@@ -83,40 +83,49 @@ class Header:
 
 @dataclass(frozen=True)
 class Record:
-    """
-    Data block from a cassio transmission
-    """
+    """Data block from a cassette file."""
+
     data: bytes
     last: bool
 
 
 @dataclass(frozen=True)
 class CasFile:
-    """
-    One complete unit of cassio storage
-    """
+    """One complete unit of cassette storage."""
+
     header: Header
     records: tuple[Record, ...]
 
+    def to_blocks(self) -> list[HeaderBlock | DataBlock]:
+        """Return the logical header and data blocks for this file."""
+        raise NotImplementedError("casfile.CasFile.to_blocks")
+
+    @classmethod
+    def from_blocks(cls, blocks: Sequence[HeaderBlock | DataBlock]) -> CasFile:
+        """Build a CasFile from a header block followed by data blocks."""
+        raise NotImplementedError("casfile.CasFile.from_blocks")
+
+    def to_txt(self) -> str:
+        """Render the clean LF-only ``.txt`` form."""
+        raise NotImplementedError("casfile.CasFile.to_txt")
+
+    @classmethod
+    def from_txt(cls, text: str) -> CasFile:
+        """Parse the clean LF-only ``.txt`` form."""
+        raise NotImplementedError("casfile.CasFile.from_txt")
+
+
+# TEMPORARY compatibility path: CLI encode/decode still use these until CLI
+# migrates in step 6. Delete after that move.
+
 
 def render_container(file: CasFile) -> str:
-    """
-    Turns a CasFile into a normal text file:
-        {TBD}
-    """
-    header = file.header.to_bytes()
-    data = file.record[0]
-    raise NotImplementedError("render to .txt is not implemented")
+    """Temporary old ``.txt`` renderer; replaced by CasFile.to_txt()."""
+    return file.to_txt()
 
 
 def parse_container(text: str) -> CasFile:
-    """
-    Parses a given input to produce a CasFile:
-        Split header/record
-        Build Header from bytes
-        Build the single Record
-        Build + Return CasFile
-    """
+    """Temporary legacy ``.txt`` parser used by the old CLI encode path."""
     # Strict slice: exactly one header and one record, LF text.
     # Lenient parsing and multi-record chaining wait for the fixture matrix.
     if '\r' in text:
