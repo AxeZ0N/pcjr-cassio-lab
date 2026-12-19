@@ -16,7 +16,7 @@ from enum import IntEnum
 from functools import wraps
 import time
 
-from .blocks import PaddedBlock
+from .blocks import PaddedBlock, WIRE_BYTES
 
 
 class DecodeError(Exception):
@@ -98,4 +98,72 @@ def durations_to_bits(durations: Iterable[int]) -> list[int]:
 
 def unframe(durations: Iterable[int]) -> Iterator[PaddedBlock]:
     """Decode normalized edge-to-edge durations into wire blocks."""
-    raise NotImplementedError("framing.unframe")
+    debug = not False
+
+    state = None
+    state = "PILOT"
+    my_bytes = []
+    my_blocks = []
+    bits = b''
+    bit_reg = ''
+    byte_reg = ''
+    trail = 0
+    pilot = 0
+
+    for d in durations:
+        if BIT_0_RANGE[0] <= d <= BIT_0_RANGE[1]:
+            if state == "SYNC_BIT_START": state = "DATA"
+            elif state == "DATA": bit_reg += '0'
+            elif state == "PILOT": 
+                if pilot >= 2048 * 2:
+                    state = "SYNC_BIT_START"
+                else:
+                    raise DecodeError(state)
+            elif state == "TRAIL": raise DecodeError(state)
+
+        elif BIT_1_RANGE[0] <= d <= BIT_1_RANGE[1]:
+            #if state is None: state = "PILOT"
+            if state == "PILOT": pilot += 1
+            elif state == "SYNC_BIT_START": raise DecodeError(state)
+            elif state == "DATA": bit_reg += '1'
+            elif state == "TRAIL": trail += 1
+
+        elif d >= BLOCK_GAP_US:
+            if state not in ("TRAIL","PILOT"): raise DecodeError(state)
+            elif state == "TRAIL":
+                state = "PILOT"
+
+        if trail >= 60 and state in ("TRAIL","PILOT"):
+            state = "PILOT"
+            my_blocks += [PaddedBlock(bytes(my_bytes))]
+            byte_reg = ''
+            bit_reg = ''
+            bits = ''
+            my_bytes = []
+            trail = 0
+
+        if len(bit_reg) == 2:
+            if bit_reg in ('00','11'): byte_reg += bit_reg[0]
+            else: raise DecodeError(bit_reg)
+            bit_reg = ''
+
+        if len(byte_reg) == 8:
+            my_bytes.append(int(byte_reg,2))
+            byte_reg = ''
+
+        if len(my_bytes) >= WIRE_BYTES: state = "TRAIL"
+
+        if debug:
+            print(d)
+            print(f"Bytes: {my_bytes}")
+            print(f"Bits: {bits}")
+            print(f"Bit Reg: {bit_reg}")
+            print(f"Byte Reg: {byte_reg}")
+            print(f"State: {state}")
+            print(f"Trail: {trail}")
+
+
+    if state not in ("PILOT"):
+        raise DecodeError("Final state not PILOT")
+
+    return my_blocks
