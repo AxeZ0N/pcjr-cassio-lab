@@ -11,10 +11,16 @@ constants for a both-edge capture.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from enum import IntEnum
 from functools import wraps
 import time
+
+from .blocks import PaddedBlock
+
+
+class DecodeError(Exception):
+    """Malformed duration or timing stream."""
 
 
 class Symbol(IntEnum):
@@ -42,7 +48,8 @@ IDLE_MIN_US = 10_000
 IDLE_MIN_S = IDLE_MIN_US / 1_000_000
 
 # Tolerance bounds for classifying noisy tape captures.
-BIT_0_RANGE = (150, 350)
+MIN_HALF_US = 150
+BIT_0_RANGE = (MIN_HALF_US, 350)
 BIT_1_RANGE = (400, 600)
 BIT_THRESH = 375 # Identical to PCjr actual READ_BYTE ROM code
 
@@ -87,3 +94,8 @@ def durations_to_bits(durations: Iterable[int]) -> list[int]:
     if 3 in bits or 2 in bits:
         raise NotImplementedError("framing.durations_to_bits")
     return bits
+
+
+def unframe(durations: Iterable[int]) -> Iterator[PaddedBlock]:
+    """Decode normalized edge-to-edge durations into wire blocks."""
+    raise NotImplementedError("framing.unframe")

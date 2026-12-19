@@ -1,5 +1,11 @@
 from .blocks import DataBlock, HeaderBlock, PaddedBlock
-from .raw import Edge, read_raw, split_blocks, write_raw
+from .raw import (
+    Edge,
+    durations_from_ticks,
+    read_raw,
+    split_blocks,
+    write_raw,
+)
 from .casfile import (
     CasFile,
     FileType,
@@ -15,6 +21,7 @@ from .framing import (
     classify,
     durations_to_bits,
     symbol_to_us,
+    unframe,
 )
 from .transport import FakeTransport, PigpioTransport, Transport
 
@@ -34,11 +41,13 @@ __all__ = [
     "bits_to_durations",
     "classify",
     "crc16",
+    "durations_from_ticks",
     "durations_to_bits",
     "parse_container",
     "read_raw",
     "render_container",
     "split_blocks",
     "symbol_to_us",
+    "unframe",
     "write_raw",
 ]

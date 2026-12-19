@@ -15,9 +15,15 @@ from __future__ import annotations
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from typing import TextIO
-from .framing import BLOCK_GAP_US, PILOT_BITS, TRAILER_BITS, BLOCK_BITS
 
-class DecodeError(Exception): pass
+from .framing import (
+    BLOCK_BITS,
+    BLOCK_GAP_US,
+    PILOT_BITS,
+    TRAILER_BITS,
+    DecodeError,
+)
+
 
 @dataclass(frozen=True)
 class Edge:
@@ -27,20 +33,19 @@ class Edge:
     level: int
 
 
-def read_raw(stream: TextIO) -> list[Edge]:
-    """
-    Target contract: a text stream of ``tick_us,level`` lines -> captured
-    edge ticks in file order; the redundant level is discarded.
-    """
+def read_raw(stream: TextIO) -> list[int]:
+    """Read ``tick_us,level`` lines into captured edge ticks."""
     raise NotImplementedError("raw.read_raw")
 
 
-def write_raw(edges: Iterable[Edge], stream: TextIO) -> None:
-    """
-    Target contract: edge ticks -> ``tick_us,level`` lines with levels
-    generated alternating from 0.
-    """
+def write_raw(ticks: Iterable[int], stream: TextIO) -> None:
+    """Write captured edge ticks as ``tick_us,level`` lines."""
     raise NotImplementedError("raw.write_raw")
+
+
+def durations_from_ticks(ticks: Sequence[int]) -> list[int]:
+    """Drop baseline, prune narrow glitches, return edge-to-edge durations."""
+    raise NotImplementedError("raw.durations_from_ticks")
 
 
 def half_bits_to_bits(half_bits: list[int]) -> str:
