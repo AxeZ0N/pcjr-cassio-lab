@@ -5,6 +5,8 @@ Hardware boundary for cassio.
 The base class defines the operations the CLI needs. Only
 PigpioTransport knows about pigpio and the PCjr keyboard emulator; those
 imports stay inside its methods so ``import cassio`` works without pigpio.
+Capture returns actual edge timestamps (ticks); GPIO level is not part of the
+transport contract.
 """
 
 from __future__ import annotations
@@ -45,7 +47,7 @@ class Transport:
         return self._send(blocks)
 
     def capture(self, name: str, mode: str = "A") -> list[Edge]:
-        """Ask the PCjr to SAVE and return the captured edges."""
+        """Ask the PCjr to SAVE and return captured edge timestamps."""
         raise NotImplementedError("transport.capture")
 
     def make_loop(self, wid: int, count: int) -> list[int]:

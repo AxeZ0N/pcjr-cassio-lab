@@ -1,10 +1,13 @@
 """
 raw.py
-Raw edge-capture CSV I/O and block splitting.
+Raw edge-capture I/O and normalization.
 
-An Edge is one GPIO transition: ``tick_us`` is the absolute timestamp and
-``level`` is the GPIO level at that transition. This module only deals with
-capture data; bit classification and block decoding live elsewhere.
+The ``.raw`` evidence format has one ``tick_us,level`` line per edge. The GPIO
+level carries no cassette meaning: it is checked for file shape and then
+discarded. In memory raw data is a sequence of edge timestamps (ticks). This
+module owns raw file I/O, baseline removal, glitch pruning, and conversion to
+edge-to-edge durations. Framing consumes durations; block decoding lives
+elsewhere.
 """
 
 from __future__ import annotations
@@ -18,7 +21,7 @@ class DecodeError(Exception): pass
 
 @dataclass(frozen=True)
 class Edge:
-    """One captured GPIO transition."""
+    """Legacy captured edge; raw moves to tick-only I/O in the raw step."""
 
     tick_us: int
     level: int
@@ -26,16 +29,16 @@ class Edge:
 
 def read_raw(stream: TextIO) -> list[Edge]:
     """
-    Input: a text stream of ``tick_us,level`` lines.
-    Output: the captured edges in file order.
+    Target contract: a text stream of ``tick_us,level`` lines -> captured
+    edge ticks in file order; the redundant level is discarded.
     """
     raise NotImplementedError("raw.read_raw")
 
 
 def write_raw(edges: Iterable[Edge], stream: TextIO) -> None:
     """
-    Input: captured edges and a writable text stream.
-    Output: ``tick_us,level`` lines written to the stream.
+    Target contract: edge ticks -> ``tick_us,level`` lines with levels
+    generated alternating from 0.
     """
     raise NotImplementedError("raw.write_raw")
 

@@ -1,10 +1,22 @@
 """
 cli.py
-Interface to the functions of cassio.
+Command-line interface for cassio.
 
-Commands:
+Commands are named for the file boundary they cross:
     encode    .txt -> .hex
+    decode    .hex -> .txt
+    frame     .hex -> .raw (canonical)
+    unframe   .raw -> .hex
+    save      PCjr -> .hex (optional --raw evidence)
     load      .hex -> PCjr
+    inspect   human-readable view (not a codec)
+
+The CLI owns file serialization; library functions return blocks, ticks, or
+durations, never formatted output that belongs to a command.
+
+Compatibility note: encode/load below still use the legacy Block and
+parse_container paths; decode is the legacy .raw -> .txt path. They migrate
+to this command matrix in the CLI step.
 """
 
 import argparse
@@ -21,7 +33,8 @@ STDOUT = "/dev/stdout"
 
 def load_py(infile: str, transport: Transport) -> None:
     """
-    .hex -> list[Block] -> transport.send(blocks)
+    Legacy .hex -> Block -> transport.send path; migrates to PaddedBlock in
+    the CLI step.
     """
     with open(infile, 'r') as f: lines = f.read().strip().splitlines()
 
@@ -38,7 +51,8 @@ def load_py(infile: str, transport: Transport) -> None:
 
 def decode_py(infile: str, outfile: str, stop_after: str) -> None:
     """
-    <filename>.raw -> <filename>.bits/hex/txt
+    Legacy .raw -> .txt decode path; replaced by unframe + decode in the CLI
+    step.
     """
 
     with open(infile, 'r') as f:
@@ -98,8 +112,8 @@ def decode_py(infile: str, outfile: str, stop_after: str) -> None:
 
 def encode_py(infile: str, outfile: str) -> None:
     """
-    <filename> -> .hex
-    Read file bytes
+    Legacy .txt -> .hex path using parse_container and the temporary old block
+    encoder; migrates to CasFile and PaddedBlock in the CLI step.
     """
     from . import blocks
     from .casfile import parse_container

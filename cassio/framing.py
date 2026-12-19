@@ -4,8 +4,9 @@ PCjr cassette pulse-width constants and classification.
 
 A bit is transmitted as two equal edge-to-edge half-periods: a one bit is
 two 500 us segments and a zero bit is two 250 us segments. Captures record
-both edges, so decoding must pair two identical symbols before emitting a
-bit. Do not halve these constants for a both-edge capture.
+edge timestamps only; GPIO polarity carries no meaning. Decoding must pair
+two identical half-periods before emitting a bit. Do not halve these
+constants for a both-edge capture.
 """
 
 from __future__ import annotations
