@@ -24,6 +24,8 @@
 - Exactness: `decode(encode(txt)) == txt` for canonical clean `.txt`;
   `unframe(frame(blocks))` is block-equivalent; `save`/`load` are wire-block
   equivalent. Captured `.raw` timing is not reproduced byte-for-byte.
+- `.txt` is the byte-faithful logical container; `inspect` is the translated
+  human view.
 - One owner per conversion; derived values (CRC, padding, length prefix) are
   computed at their boundary.
 
@@ -158,6 +160,8 @@ PaddedBlock.wire   exactly 259 bytes: 0x16 + padded[256] + crc[2]
 - Current `hi.txt` is copied to `hi.legacy.txt` before regeneration.
 - Clean `.txt` is canonical ASCII line-ending text, not a general binary
   container; tokenized/binary storage waits for `.cas`/`.bin` evidence.
+- `.txt` is the byte-faithful logical container; `inspect` is the translated
+  human view.
 
 ### Transport and top-level paths
 

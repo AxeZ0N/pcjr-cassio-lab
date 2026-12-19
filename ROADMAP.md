@@ -6,13 +6,11 @@ Done:
 - [x] Legacy golden path and live hardware validation: `hi.raw`, `hi.txt`,
   `hi.hex`; `save.py` capture reference; load on the PCjr through `cassio`.
 - [x] Ground-floor foundations: module renames, `crc16`, logical/wire block
-  types, `.hex`, unit suite; `CasFile` and clean `.txt` scaffold with pending
-  tests.
+  types, `.hex`, unit suite.
+- [x] CasFile + clean `.txt`: `CasFile` blocks/text boundaries; `hi.txt` frozen
+  as `hi.legacy.txt`; clean `hi.txt` regenerated from `hi.hex`.
 
 Next:
-- [ ] **Step 3:** implement `CasFile.to_blocks` / `from_blocks` / `to_txt` /
-  `from_txt`; freeze `hi.txt` as `hi.legacy.txt`; regenerate clean `hi.txt`;
-  update `test_roundtrip.sh`.
 - [ ] **Raw + unframe:** tick-only `.raw` I/O, normalization/glitch rule, and
   `unframe`; assert `hi.raw` yields the two `PaddedBlock`s in `hi.hex`.
 - [ ] Capture fresh fixtures: `empty`, `ascii`, `token`, `full`, `full+1`, `multi`.
@@ -29,7 +27,7 @@ Prime reference: root `hi.raw`, `hi.legacy.txt`, clean `hi.txt`, `hi.hex`.
 `hi.raw` and `hi.hex` are immutable; `hi.legacy.txt` preserves the old legacy
 decode output before clean regeneration.
 
-**Now:** step 3, then decode the capture through the new reversible path:
+**Now:** step 4, decode the capture through the new reversible path:
 `hi.raw --unframe--> hi.hex --decode--> clean hi.txt`. Keep the legacy decoder
 in `test_roundtrip.sh` as the oracle for `hi.legacy.txt` until the new path is
 locked.
@@ -112,6 +110,8 @@ annoying.
 - Payload: ASCII; LF becomes CR when building the logical payload; CR renders as
   LF. Not a general binary container.
 - Current slice: exactly one header and one record.
+- Byte-faithful logical container: header fields stay in hex; translated
+  metadata (name, type, size, load, reserved) belongs to `inspect`.
 - Legacy 8-line text (with header CRC) is frozen as `hi.legacy.txt` and rejected
   by the clean parser.
 

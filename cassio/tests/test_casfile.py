@@ -1,4 +1,3 @@
-import os
 import unittest
 
 from cassio.blocks import DataBlock, HeaderBlock
@@ -21,8 +20,6 @@ GOLDEN_TXT = (
     "\n"
     '1 PRINT "Hello!"\n'
 )
-PENDING = os.environ.get("CASSIO_STEP3") != "1"
-PENDING_REASON = "step 3 pending; run with CASSIO_STEP3=1"
 
 
 def header_with(size: int = 17, marker: int = HEADER_MARKER) -> bytes:
@@ -64,7 +61,6 @@ class HeaderTests(unittest.TestCase):
                     Header.from_bytes(b"\x00" * size)
 
 
-@unittest.skipIf(PENDING, PENDING_REASON)
 class CasFileBlockTests(unittest.TestCase):
     def test_from_blocks_golden(self) -> None:
         cas = CasFile.from_blocks(GOLDEN_BLOCKS)
@@ -77,6 +73,20 @@ class CasFileBlockTests(unittest.TestCase):
 
     def test_blocks_roundtrip(self) -> None:
         self.assertEqual(CasFile.from_blocks(GOLDEN_BLOCKS).to_blocks(), GOLDEN_BLOCKS)
+
+    def test_blocks_roundtrip_non_golden_payload_size(self) -> None:
+        header = header_with(size=4)
+        blocks = [HeaderBlock(header), DataBlock(b"A\rB\r")]
+
+        cas = CasFile.from_blocks(blocks)
+
+        self.assertEqual(cas.header, Header.from_bytes(header))
+        self.assertEqual(cas.records, (Record(b"A\rB\r", True),))
+        self.assertEqual(cas.to_blocks(), blocks)
+
+    def test_from_blocks_rejects_no_blocks(self) -> None:
+        with self.assertRaises(ValueError):
+            CasFile.from_blocks([])
 
     def test_from_blocks_rejects_wrong_first_block(self) -> None:
         with self.assertRaises(ValueError):
@@ -139,7 +149,6 @@ class CasFileBlockTests(unittest.TestCase):
             ).to_blocks()
 
 
-@unittest.skipIf(PENDING, PENDING_REASON)
 class TxtTests(unittest.TestCase):
     def test_to_txt_golden(self) -> None:
         self.assertEqual(GOLDEN_CAS.to_txt(), GOLDEN_TXT)
@@ -164,6 +173,47 @@ class TxtTests(unittest.TestCase):
         cas = CasFile.from_txt(text)
 
         self.assertEqual(cas.records, (Record(b"A\rB\r", True),))
+
+    def test_non_golden_payload_size_roundtrip(self) -> None:
+        header = Header.from_bytes(header_with(size=4))
+        cas = CasFile(header, (Record(b"A\rB\r", True),))
+        text = txt_with(header_with(size=4), "A\nB\n")
+
+        self.assertEqual(cas.to_txt(), text)
+        self.assertEqual(CasFile.from_txt(text), cas)
+
+    def test_from_txt_preserves_blank_payload_line(self) -> None:
+        text = txt_with(header_with(size=5), "A\n\nB\n")
+        cas = CasFile.from_txt(text)
+
+        self.assertEqual(cas.records, (Record(b"A\r\rB\r", True),))
+        self.assertEqual(cas.to_txt(), text)
+
+    def test_from_txt_preserves_name_linefeed_as_hex(self) -> None:
+        raw = bytearray(GOLDEN_HEADER)
+        raw[1:9] = b"A\nB     "
+        header = Header.from_bytes(bytes(raw))
+        cas = CasFile(header, (Record(GOLDEN_PAYLOAD, True),))
+
+        text = cas.to_txt()
+
+        self.assertIn("0xa", text.splitlines()[1].split())
+        self.assertEqual(CasFile.from_txt(text), cas)
+
+    def test_from_txt_rejects_missing_final_lf_with_matching_size(self) -> None:
+        with self.assertRaises(ValueError):
+            CasFile.from_txt(txt_with(header_with(size=3), "A\nB"))
+
+    def test_from_txt_rejects_empty_payload(self) -> None:
+        with self.assertRaises(ValueError):
+            CasFile.from_txt(txt_with(header_with(size=0), ""))
+
+    def test_from_txt_rejects_token_without_0x_prefix(self) -> None:
+        lines = GOLDEN_TXT.splitlines()
+        lines[0] = "a5"
+
+        with self.assertRaises(ValueError):
+            CasFile.from_txt("\n".join(lines) + "\n")
 
     def test_from_txt_rejects_crlf(self) -> None:
         with self.assertRaises(ValueError):
@@ -221,6 +271,20 @@ class TxtTests(unittest.TestCase):
     def test_to_txt_rejects_empty_records(self) -> None:
         with self.assertRaises(ValueError):
             CasFile(GOLDEN_HEADER_OBJ, ()).to_txt()
+
+    def test_to_txt_rejects_multiple_records(self) -> None:
+        with self.assertRaises(ValueError):
+            CasFile(
+                GOLDEN_HEADER_OBJ,
+                (Record(GOLDEN_PAYLOAD, True), Record(GOLDEN_PAYLOAD, True)),
+            ).to_txt()
+
+    def test_to_txt_rejects_missing_final_cr(self) -> None:
+        with self.assertRaises(ValueError):
+            CasFile(
+                Header.from_bytes(header_with(size=16)),
+                (Record(GOLDEN_PAYLOAD[:-1], True),),
+            ).to_txt()
 
     def test_to_txt_rejects_not_last(self) -> None:
         with self.assertRaises(ValueError):

@@ -14,6 +14,17 @@ from .blocks import DataBlock, HeaderBlock
 HEADER_MARKER = 0xA5
 HEADER_SIZE = 17
 NAME_SIZE = 8
+HEADER_LINE_SHAPE = (1, 8, 1, 2, 2, 2, 1)
+_HEX_DIGITS = frozenset("0123456789abcdefABCDEF")
+
+
+def _parse_header_byte(token: str) -> int:
+    if not token.startswith("0x"):
+        raise ValueError(f"header token must start with 0x: {token!r}")
+    digits = token[2:]
+    if not 1 <= len(digits) <= 2 or any(ch not in _HEX_DIGITS for ch in digits):
+        raise ValueError(f"invalid header byte token: {token!r}")
+    return int(digits, 16)
 
 
 class FileType(IntEnum):
@@ -81,6 +92,24 @@ class Header:
         ])
 
 
+def _parse_header(hdr: str) -> Header:
+    lines = hdr.split("\n")
+    if len(lines) != len(HEADER_LINE_SHAPE):
+        raise ValueError(
+            f".txt header must have {len(HEADER_LINE_SHAPE)} lines, got {len(lines)}"
+        )
+
+    raw = bytearray()
+    for line, expected in zip(lines, HEADER_LINE_SHAPE):
+        tokens = line.split()
+        if len(tokens) != expected:
+            raise ValueError(
+                f".txt header line must have {expected} tokens, got {len(tokens)}"
+            )
+        raw.extend(_parse_header_byte(token) for token in tokens)
+    return Header.from_bytes(bytes(raw))
+
+
 @dataclass(frozen=True)
 class Record:
     """Data block from a cassette file."""
@@ -96,23 +125,90 @@ class CasFile:
     header: Header
     records: tuple[Record, ...]
 
+    def _single_record(self) -> Record:
+        if len(self.records) != 1:
+            raise ValueError("CasFile must have exactly 1 record")
+        record = self.records[0]
+        if not record.data:
+            raise ValueError("record data must not be empty")
+        if record.last is not True:
+            raise ValueError("record must be marked last")
+        if self.header.size != len(record.data):
+            raise ValueError("header size does not match payload")
+        return record
+
     def to_blocks(self) -> list[HeaderBlock | DataBlock]:
         """Return the logical header and data blocks for this file."""
-        raise NotImplementedError("casfile.CasFile.to_blocks")
+        record = self._single_record()
+        return [HeaderBlock(self.header.to_bytes()), DataBlock(record.data)]
 
     @classmethod
     def from_blocks(cls, blocks: Sequence[HeaderBlock | DataBlock]) -> CasFile:
         """Build a CasFile from a header block followed by data blocks."""
-        raise NotImplementedError("casfile.CasFile.from_blocks")
+        if len(blocks) != 2:
+            raise ValueError("CasFile must contain exactly 2 blocks")
+        header_block, data_block = blocks
+        if not isinstance(header_block, HeaderBlock):
+            raise ValueError("First block must be HeaderBlock")
+        if not isinstance(data_block, DataBlock):
+            raise ValueError("Second block must be DataBlock")
+        if not data_block.data:
+            raise ValueError("DataBlock cannot be empty")
+
+        header = Header.from_bytes(header_block.data)
+        if header.size != len(data_block.data):
+            raise ValueError("header size does not match payload")
+
+        return cls(header, (Record(data_block.data, True),))
+
+    def render_header(self) -> str:
+        wire = self.header.to_bytes()
+        lines = []
+        offset = 0
+        for count in HEADER_LINE_SHAPE:
+            line_bytes = wire[offset:offset + count]
+            lines.append(" ".join(f"0x{byte:x}" for byte in line_bytes))
+            offset += count
+        return "\n".join(lines)
 
     def to_txt(self) -> str:
         """Render the clean LF-only ``.txt`` form."""
-        raise NotImplementedError("casfile.CasFile.to_txt")
+        record = self._single_record()
+        try:
+            payload = record.data.decode("ascii")
+        except UnicodeDecodeError as exc:
+            raise ValueError("record data must be ASCII") from exc
+        if "\n" in payload:
+            raise ValueError("record data must use CR line endings")
+        if not payload.endswith("\r"):
+            raise ValueError("record data must end with CR")
+
+        return self.render_header() + "\n\n" + payload.replace("\r", "\n")
 
     @classmethod
     def from_txt(cls, text: str) -> CasFile:
         """Parse the clean LF-only ``.txt`` form."""
-        raise NotImplementedError("casfile.CasFile.from_txt")
+        if "\r" in text:
+            raise ValueError(".txt must use LF line endings")
+
+        hdr, sep, data = text.partition("\n\n")
+        if not sep:
+            raise ValueError("missing blank line between header and payload")
+
+        header = _parse_header(hdr)
+        if not data:
+            raise ValueError("payload must not be empty")
+        if not data.endswith("\n"):
+            raise ValueError("payload must end with LF")
+
+        try:
+            payload = data.replace("\n", "\r").encode("ascii")
+        except UnicodeEncodeError as exc:
+            raise ValueError("payload must be ASCII") from exc
+        if header.size != len(payload):
+            raise ValueError("header size does not match payload")
+
+        return cls(header, (Record(payload, True),))
 
 
 # TEMPORARY compatibility path: CLI encode/decode still use these until CLI
