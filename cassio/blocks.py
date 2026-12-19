@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from .crc import _update_crc
+from .crc import _update_crc, crc16
 
 HEADER_BYTES = 17
 DATA_BYTES = 256
@@ -22,47 +22,66 @@ SYNC_BYTE = 0x16
 class HeaderBlock:
     """Logical header block: exactly 17 bytes, without padding or CRC."""
 
-    data: bytes
-
-    def pad(self) -> PaddedBlock:
-        """Pad with 0x01 to 256 bytes and return the wire PaddedBlock."""
-        raise NotImplementedError("blocks.HeaderBlock.pad")
+    def pad(self, with_=[0x01]) -> PaddedBlock:
+        new_size = 256 - len(self.data)
+        new_data = self.data + bytes(new_size * with_)
+        return PaddedBlock(bytes([0x16]) + new_data + crc16(new_data))
 
 
 @dataclass(frozen=True)
 class DataBlock:
     """Logical data block: payload bytes, without length byte or padding."""
 
-    data: bytes
-
-    def pad(self) -> PaddedBlock:
+    def pad(self, with_=[0x00]) -> PaddedBlock:
         """Prepend len+1, pad with 0x00 to 256 bytes, return PaddedBlock."""
-        raise NotImplementedError("blocks.DataBlock.pad")
+        d_len = len(self.data) + 1
+        new_size = 256 - d_len
+        new_data = bytes([d_len]) + self.data + bytes(new_size * with_)
+        return PaddedBlock(bytes([0x16]) + new_data + crc16(new_data))
 
 
 @dataclass(frozen=True)
 class PaddedBlock:
     """259-byte wire block: 0x16 + 256 padded bytes + 2 CRC bytes."""
 
-    wire: bytes
-
     def unpad_header(self) -> HeaderBlock:
         """Validate header padding and return the 17-byte HeaderBlock."""
-        raise NotImplementedError("blocks.PaddedBlock.unpad_header")
+        self._parse()
+        return HeaderBlock(self.data[1:17+1])
 
     def unpad_data(self) -> DataBlock:
         """Validate data length/padding and return the DataBlock."""
-        raise NotImplementedError("blocks.PaddedBlock.unpad_data")
+        self._parse()
+        data_len = self.data[1]-1
+        return DataBlock(self.data[2:data_len+2])
 
     @classmethod
     def from_hex(cls, line: str) -> PaddedBlock:
         """Parse one `0 0x16 ...` line, validating sync and CRC."""
-        raise NotImplementedError("blocks.PaddedBlock.from_hex")
+        tokens = line.strip().split()
+        if int(tokens.pop(0)) != 0:
+            raise RuntimeError(f"invalid sync bit: {sb}")
+
+        tokens = bytes([int(x,16) for x in tokens])
+        pb = cls(tokens)
+        pb._parse()
+        return pb
 
     def to_hex(self) -> str:
         """Render one `0 0x16 ...` line."""
-        raise NotImplementedError("blocks.PaddedBlock.to_hex")
+        return '0 ' + ' '.join([str(hex(x)) for x in self.data])
 
+    def _parse(self) -> bytes:
+        sync, data, crc = self.data[0], self.data[1:-2], self.data[-2:]
+
+        if sync != 0x16:
+            raise RuntimeError(f"invalid sync byte: {sync}")
+
+        if len(data) != 256:
+            raise RuntimeError(f"invalid payload size: {len(data)}")
+
+        if crc != (ccrc := crc16(data)):
+            raise RuntimeError(f"invalid crc: {crc} != {ccrc}")
 
 # TEMPORARY compatibility path: old encode/load/transport still use these until
 # casfile, transport, and CLI migrate in later steps. Delete after that move.
