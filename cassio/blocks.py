@@ -17,6 +17,16 @@ DATA_BYTES = 256
 MAX_DATA_BYTES = 254
 WIRE_BYTES = 259
 SYNC_BYTE = 0x16
+_HEX_DIGITS = frozenset("0123456789abcdefABCDEF")
+
+
+def _parse_hex_byte(token: str) -> int:
+    if not token.startswith("0x"):
+        raise ValueError(f"hex byte token must start with 0x: {token!r}")
+    digits = token[2:]
+    if not 1 <= len(digits) <= 2 or any(ch not in _HEX_DIGITS for ch in digits):
+        raise ValueError(f"invalid hex byte token: {token!r}")
+    return int(digits, 16)
 
 
 @dataclass(frozen=True)
@@ -112,11 +122,7 @@ class PaddedBlock:
         if tokens[0] != "0":
             raise ValueError(f"hex line must start with sync bit 0, got {tokens[0]!r}")
 
-        try:
-            wire = bytes(int(token, 16) for token in tokens[1:])
-        except ValueError as exc:
-            raise ValueError(f"invalid hex byte token: {exc}") from exc
-
+        wire = bytes(_parse_hex_byte(token) for token in tokens[1:])
         return cls(wire)
 
     def to_hex(self) -> str:

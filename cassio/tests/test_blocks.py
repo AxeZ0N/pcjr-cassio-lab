@@ -169,11 +169,13 @@ class HexCodecTests(unittest.TestCase):
             PaddedBlock.from_hex(" ".join(line.split()[:-1]))
 
     def test_rejects_invalid_byte_token(self) -> None:
-        tokens = golden_lines()[0].split()
-        tokens[2] = "0x100"
-
-        with self.assertRaises(ValueError):
-            PaddedBlock.from_hex(" ".join(tokens))
+        line = golden_lines()[0]
+        for token in ("0x100", "a5", "0x0a5", "0xa_5", "+0xa5"):
+            tokens = line.split()
+            tokens[2] = token
+            with self.subTest(token=token):
+                with self.assertRaises(ValueError):
+                    PaddedBlock.from_hex(" ".join(tokens))
 
     def test_rejects_bad_crc(self) -> None:
         tokens = golden_lines()[0].split()
