@@ -10,10 +10,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from .crc import _update_crc, crc16
+from .crc import crc16
 
 HEADER_BYTES = 17
 DATA_BYTES = 256
+MAX_DATA_BYTES = 254
 WIRE_BYTES = 259
 SYNC_BYTE = 0x16
 
@@ -22,66 +23,106 @@ SYNC_BYTE = 0x16
 class HeaderBlock:
     """Logical header block: exactly 17 bytes, without padding or CRC."""
 
-    def pad(self, with_=[0x01]) -> PaddedBlock:
-        new_size = 256 - len(self.data)
-        new_data = self.data + bytes(new_size * with_)
-        return PaddedBlock(bytes([0x16]) + new_data + crc16(new_data))
+    data: bytes
+
+    def __post_init__(self) -> None:
+        if len(self.data) != HEADER_BYTES:
+            raise ValueError(
+                f"header must be exactly {HEADER_BYTES} bytes, got {len(self.data)}"
+            )
+
+    def pad(self) -> PaddedBlock:
+        """Pad with 0x01 to 256 bytes and return the wire PaddedBlock."""
+        padded = self.data + b"\x01" * (DATA_BYTES - HEADER_BYTES)
+        return PaddedBlock(bytes([SYNC_BYTE]) + padded + crc16(padded))
 
 
 @dataclass(frozen=True)
 class DataBlock:
     """Logical data block: payload bytes, without length byte or padding."""
 
-    def pad(self, with_=[0x00]) -> PaddedBlock:
+    data: bytes
+
+    def __post_init__(self) -> None:
+        if len(self.data) > MAX_DATA_BYTES:
+            raise ValueError(
+                f"data payload is {len(self.data)} bytes, max is {MAX_DATA_BYTES}"
+            )
+
+    def pad(self) -> PaddedBlock:
         """Prepend len+1, pad with 0x00 to 256 bytes, return PaddedBlock."""
-        d_len = len(self.data) + 1
-        new_size = 256 - d_len
-        new_data = bytes([d_len]) + self.data + bytes(new_size * with_)
-        return PaddedBlock(bytes([0x16]) + new_data + crc16(new_data))
+        payload = bytes([len(self.data) + 1]) + self.data
+        padded = payload + b"\x00" * (DATA_BYTES - len(payload))
+        return PaddedBlock(bytes([SYNC_BYTE]) + padded + crc16(padded))
 
 
 @dataclass(frozen=True)
 class PaddedBlock:
     """259-byte wire block: 0x16 + 256 padded bytes + 2 CRC bytes."""
 
+    wire: bytes
+
+    def __post_init__(self) -> None:
+        if len(self.wire) != WIRE_BYTES:
+            raise ValueError(
+                f"wire block must be exactly {WIRE_BYTES} bytes, got {len(self.wire)}"
+            )
+        if self.wire[0] != SYNC_BYTE:
+            raise ValueError(
+                f"wire block must start with sync byte {SYNC_BYTE:#x}, "
+                f"got {self.wire[0]:#x}"
+            )
+
+        data = self.wire[1:1 + DATA_BYTES]
+        crc = self.wire[1 + DATA_BYTES:]
+        expected = crc16(data)
+        if crc != expected:
+            raise ValueError(
+                f"block CRC mismatch: expected {expected.hex()}, got {crc.hex()}"
+            )
+
     def unpad_header(self) -> HeaderBlock:
         """Validate header padding and return the 17-byte HeaderBlock."""
-        self._parse()
-        return HeaderBlock(self.data[1:17+1])
+        padding = self.wire[1 + HEADER_BYTES:1 + DATA_BYTES]
+        if any(byte != 0x01 for byte in padding):
+            raise ValueError("header padding must be all 0x01")
+        return HeaderBlock(self.wire[1:1 + HEADER_BYTES])
 
     def unpad_data(self) -> DataBlock:
         """Validate data length/padding and return the DataBlock."""
-        self._parse()
-        data_len = self.data[1]-1
-        return DataBlock(self.data[2:data_len+2])
+        length = self.wire[1]
+        if length == 0:
+            raise ValueError("data length byte must be at least 1")
+
+        payload_size = length - 1
+        payload = self.wire[2:2 + payload_size]
+        padding = self.wire[2 + payload_size:1 + DATA_BYTES]
+        if any(padding):
+            raise ValueError("data padding must be all 0x00")
+        return DataBlock(payload)
 
     @classmethod
     def from_hex(cls, line: str) -> PaddedBlock:
         """Parse one `0 0x16 ...` line, validating sync and CRC."""
-        tokens = line.strip().split()
-        if int(tokens.pop(0)) != 0:
-            raise RuntimeError(f"invalid sync bit: {sb}")
+        tokens = line.split()
+        if len(tokens) != WIRE_BYTES + 1:
+            raise ValueError(
+                f"hex line must contain {WIRE_BYTES + 1} tokens, got {len(tokens)}"
+            )
+        if tokens[0] != "0":
+            raise ValueError(f"hex line must start with sync bit 0, got {tokens[0]!r}")
 
-        tokens = bytes([int(x,16) for x in tokens])
-        pb = cls(tokens)
-        pb._parse()
-        return pb
+        try:
+            wire = bytes(int(token, 16) for token in tokens[1:])
+        except ValueError as exc:
+            raise ValueError(f"invalid hex byte token: {exc}") from exc
+
+        return cls(wire)
 
     def to_hex(self) -> str:
         """Render one `0 0x16 ...` line."""
-        return '0 ' + ' '.join([str(hex(x)) for x in self.data])
+        return "0 " + " ".join(f"0x{byte:x}" for byte in self.wire)
 
-    def _parse(self) -> bytes:
-        sync, data, crc = self.data[0], self.data[1:-2], self.data[-2:]
-
-        if sync != 0x16:
-            raise RuntimeError(f"invalid sync byte: {sync}")
-
-        if len(data) != 256:
-            raise RuntimeError(f"invalid payload size: {len(data)}")
-
-        if crc != (ccrc := crc16(data)):
-            raise RuntimeError(f"invalid crc: {crc} != {ccrc}")
 
 # TEMPORARY compatibility path: old encode/load/transport still use these until
 # casfile, transport, and CLI migrate in later steps. Delete after that move.
@@ -89,10 +130,7 @@ class PaddedBlock:
 
 def crc_bytes(data: bytes) -> bytes:
     """CRC-16-CCITT over data, complemented and big-endian."""
-    rem = 0xFFFF
-    for byte in data:
-        rem = _update_crc(rem, byte)
-    return (~rem & 0xFFFF).to_bytes(2, "big")
+    return crc16(data)
 
 
 @dataclass(frozen=True)
@@ -113,7 +151,9 @@ class Block:
             )
 
     def render(self) -> str:
-        return '0 ' + ' '.join([hex(self.sync)] + [hex(b) for b in self.data + self.crc])
+        return "0 " + " ".join(
+            [hex(self.sync)] + [hex(byte) for byte in self.data + self.crc]
+        )
 
     @classmethod
     def parse(cls, raw: str) -> Block:

@@ -149,20 +149,20 @@ no bit timing or framing constants in `transport.py`.
    `container.py -> casfile.py`; update imports, `__init__.py`, README; carry
    this plan file. Keep `test_roundtrip.sh` green.
 2. **CRC + blocks.** Implement `crc16`, block types, pad/unpad, `.hex`; assert
-   `hi.hex` parses/renders byte-identically. Add `tests/test_crc.py`,
-   `tests/test_blocks.py`.
+   `hi.hex` parses/renders byte-identically. Add `cassio/tests/test_crc.py`,
+   `cassio/tests/test_blocks.py`.
 3. **CasFile + clean `.txt`.** Freeze `hi.legacy.txt`; regenerate clean
    `hi.txt` from `hi.hex`; update `test_roundtrip.sh`; add
-   `tests/test_casfile.py`.
+   `cassio/tests/test_casfile.py`.
 4. **Raw + unframe.** Implement `raw.py` (including glitch pruning and raw
    roundtrip) and `framing.unframe`; assert `hi.raw` yields the two
-   `PaddedBlock`s matching `hi.hex`; add `tests/test_raw.py`,
-   `tests/test_framing.py`.
+   `PaddedBlock`s matching `hi.hex`; add `cassio/tests/test_raw.py`,
+   `cassio/tests/test_framing.py`.
 5. **Frame + transport.** Implement `frame`, `PigpioTransport` send/capture,
    `FakeTransport`; test save/load with fake transport and estimate. Add
-   `tests/test_transport.py`.
+   `cassio/tests/test_transport.py`.
 6. **CLI composition.** Wire `save`, `load`, `decode`, `encode`; add
-   `tests/test_cli.py`.
+   `cassio/tests/test_cli.py`.
 7. **Docs and gates.** Update README/ROADMAP formats and gates: `.raw` baseline
    row and glitch rule, `.txt` 17-byte header with no CRC line, structural
    leader rule, CRC 256-byte check, max payload 254 pending `full`.

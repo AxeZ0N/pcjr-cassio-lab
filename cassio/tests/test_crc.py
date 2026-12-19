@@ -1,15 +1,34 @@
+import unittest
+from pathlib import Path
+
 from cassio.crc import crc16
 
-def test_crc(infile, expected):
-    with open(infile, 'r') as f:
-        blocks = f.read().strip().splitlines()
-    tokens = [b.split() for b in blocks]
 
-    for bb in tokens:
-        final = crc16(bytes([int(x,16) for x in bb[2:-2]]))
-        file = bytes([int(b,16) for b in bb[-2:]])
-        print(f"Final: {final.hex()}, File: {file.hex()}")
-        assert final == file
+HEX_PATH = Path(__file__).resolve().parents[2] / "hi.hex"
+
+
+def golden_lines() -> list[str]:
+    return HEX_PATH.read_text(encoding="ascii").splitlines()
+
+
+class Crc16Tests(unittest.TestCase):
+    def test_empty_input(self) -> None:
+        self.assertEqual(crc16(b""), b"\x00\x00")
+
+    def test_known_vector(self) -> None:
+        self.assertEqual(crc16(b"123456789"), bytes.fromhex("d64e"))
+
+    def test_golden_blocks(self) -> None:
+        for line in golden_lines():
+            tokens = line.split()
+            data = bytes(int(token, 16) for token in tokens[2:-2])
+            expected = bytes(int(token, 16) for token in tokens[-2:])
+            with self.subTest(crc=expected.hex()):
+                self.assertEqual(crc16(data), expected)
+
+    def test_result_is_two_bytes(self) -> None:
+        self.assertEqual(len(crc16(bytes(range(256)))), 2)
+
 
 if __name__ == "__main__":
-    test_crc("hi.hex", bytes([0x31,0x8e]))
+    unittest.main()

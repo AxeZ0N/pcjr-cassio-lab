@@ -20,4 +20,6 @@ cmp -s "$tmp/hi.hex" hi.hex || fail "re-encoded blocks differ from hi.hex"
 python3 -m cassio encode -i hi.txt -o "$tmp/cli.hex"
 cmp -s "$tmp/cli.hex" hi.hex || fail "cassio CLI output differs from hi.hex"
 
-echo "ok: hi.raw -> hi.txt -> hi.hex"
+python3 -m unittest discover -s cassio/tests -t . || fail "unit tests failed"
+
+echo "ok: hi.raw -> hi.txt -> hi.hex; unit tests green"
