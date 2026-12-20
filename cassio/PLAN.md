@@ -11,10 +11,14 @@
 - Legacy text output is frozen as `hi.legacy.txt`; `hi.txt` is regenerated clean.
 - `hi.raw` and `hi.hex` stay byte-identical.
 - Internal representation is bytes. No `Edge`, `Symbol`, bit-string pipeline, or
-  `FramedBlock` wrapper.
+  `FramedBlock` wrapper is added to the new paths. Legacy `Edge`, `Symbol`,
+  `Block`, and old raw/CLI helpers remain only until CLI composition deletes
+  them.
 - Raw in-memory data is edge timestamps (ticks) and durations only. GPIO level
   carries no cassette meaning: it is discarded at `.raw` parse and generated on
   write.
+- Capture and playback meet the wire at `PaddedBlock`; framing yields plain
+  duration streams and phase-duration helpers, with no wrapper type.
 - Every file format has a reader/writer pair, and commands are named for the
   boundary they cross:
   - `encode` / `decode`: `.txt` <-> `.hex`
@@ -64,7 +68,7 @@ cassio/
   framing.py    # timing classification; frame/unframe; leader/sync/trailer/gap
   raw.py        # .raw tick evidence I/O; baseline drop; glitch pruning; durations
   casfile.py    # Header, Record, FileType, CasFile; logical block mapping; .txt
-  transport.py  # pigpio/Fake send and capture; capture returns ticks; no bit math
+  transport.py  # pigpio/Fake send and capture; capture returns ticks; no timing math
   cli.py        # encode, decode, frame, unframe, save, load, inspect; file serialization
   __init__.py   # public API
   __main__.py   # unchanged
@@ -77,7 +81,8 @@ Dependencies are acyclic:
 - `framing.py`: imports `blocks` for wire size; owns timing/framing constants.
 - `raw.py`: imports `framing` for `MIN_HALF_US`; no block logic.
 - `casfile.py`: imports `blocks`.
-- `transport.py`: imports `blocks`, `framing`, `raw`.
+- `transport.py`: imports `blocks`, `framing`; no `raw` normalization or timing
+  constants.
 - `cli.py`: composes all of the above.
 
 ## Contracts
@@ -108,14 +113,19 @@ PaddedBlock.wire   exactly 259 bytes: 0x16 + padded[256] + crc[2]
   is an absolute integer microsecond timestamp, strictly increasing; `level` is
   `0` or `1` for file-shape validation only and is otherwise ignored.
 - `read_raw(stream) -> list[int]`: validate lines and return edge ticks in file
-  order, including baseline and closing idle samples.
+  order, preserving exactly the samples present (baseline and closing idle
+  samples when captured). `write_raw` emits exactly the ticks given.
+- `hi.raw` is a legacy golden with a baseline sample and edges, but no separate
+  closing idle sample; EOF terminates its final block. Fresh
+  `PigpioTransport.capture` results include both baseline and closing samples.
 - `write_raw(ticks, stream) -> None`: emit `tick,level` lines with levels
   alternating from `0`. `write_raw(read_raw(hi.raw))` reproduces `hi.raw`
   byte-for-byte; actual captures normalize polarity only, never ticks.
 - `durations_from_ticks(ticks) -> list[int]`: drop the baseline-to-first-edge
   interval, prune any pulse narrower than `MIN_HALF_US` by removing both
   bounding ticks and merging the neighboring intervals until stable, then return
-  edge-to-edge durations.
+  edge-to-edge durations. A closing idle interval >= `BLOCK_GAP_US` is retained
+  as the terminal gap and is harmless to `unframe`.
 - The same normalization applies to hardware capture before unframe/blocks are
   produced.
 - `PigpioTransport.capture` also enables pigpio's `set_glitch_filter` as a
@@ -124,20 +134,32 @@ PaddedBlock.wire   exactly 259 bytes: 0x16 + padded[256] + crc[2]
   already-filtered ticks. Legacy `save.py` uses a 40 us filter, which is why
   `test.raw.test` still contains 60 us pulses.
 - `Transport.capture()` returns actual captured ticks (`list[int]`), including
-  baseline and closing idle samples.
-- `Edge` and `Symbol` are deleted. No level or edge wrapper in framing, blocks,
-  or transport.
+  baseline and closing idle samples for hardware captures. GPIO levels are used
+  only to recognize timeout events and are otherwise discarded.
+- No new level or edge wrapper is added in framing, blocks, or transport. Legacy
+  `Edge`, `Symbol`, `Block`, and old raw helpers stay only for the pre-migration
+  CLI/decode path until CLI composition removes them.
 - Captured evidence `.raw` (`save --raw`) and canonical `.raw` (`frame`) share
   the same writer and syntax; they differ only in origin.
 
 ### Framing
 
-- `frame(Iterable[PaddedBlock]) -> Iterator[int]`:
-  - leader: 2048 one-bits = 4096 x 500 us halves
-  - sync bit: two 250 us zero-halves
-  - 259 wire bytes: 2072 bits = 4144 halves
-  - trailer: 32 one-bits = 64 x 500 us halves
-  - gap: 450000 us between blocks
+- Phase helpers return plain duration lists (no wrapper type):
+  - `leader_durations() -> list[int]`: 2048 one-bits = 4096 x 500 us halves.
+  - `sync_durations() -> list[int]`: sync bit = two 250 us zero-halves.
+  - `wire_durations(wire: bytes) -> list[int]`: 259 wire bytes = 2072 bits =
+    4144 halves, most-significant bit first, each bit two equal halves.
+  - `block_body_durations(block: PaddedBlock) -> list[int]`: sync bit plus wire
+    bytes = 4146 halves; no leader/trailer/gap.
+  - `trailer_durations() -> list[int]`: 32 one-bits = 64 x 500 us halves.
+  - `block_gap_us() -> int`: 450000 us between blocks.
+- `bits_to_durations(bits) -> list[int]`: each `0`/`1` bit becomes two equal
+  250/500 us halves; any other value raises `ValueError`.
+- `frame(Iterable[PaddedBlock]) -> Iterator[int]`: yields, per block, leader,
+  body, trailer, with one `block_gap_us()` duration before each block after the
+  first; empty input yields nothing. Re-framing always emits canonical counts
+  (4096 leader halves, 64 trailer halves) even if a capture decoded with an odd
+  leader or 60-half trailer.
 - `unframe(Iterable[int]) -> Iterator[PaddedBlock]`:
   - leader = run of one-halves until first zero-half; require minimum
     (e.g. 1024 bits); odd counts are irrelevant because leader is never paired.
@@ -145,11 +167,17 @@ PaddedBlock.wire   exactly 259 bytes: 0x16 + padded[256] + crc[2]
   - exactly 259 bytes accumulated through a shift register; mixed pairs fatal.
   - trailer = one-halves until gap or EOF; require >= 60 halves (30 bits).
   - gap threshold = 450000 us; EOF terminates the final block.
+- `unframe(frame(blocks)) == blocks` block-for-block. `unframe` also accepts
+  actual capture shapes (odd leader >= minimum, trailer >= 60 halves, trailing
+  gap or EOF termination).
 - `DecodeError` for malformed duration streams; `ValueError` for
   block/sync/CRC/padding/length violations.
-- CLI `frame` turns frame durations into ticks (baseline tick `0`, then
-  cumulative) before writing canonical `.raw`; CLI `unframe` reads `.raw` ticks
-  and normalizes them to durations before calling `unframe`.
+- CLI `frame`/`unframe` conversion belongs to the CLI step. `frame` writes
+  synthetic `.raw` ticks that normalize back to the exact yielded durations:
+  baseline tick `0`, a 1 us placeholder first-edge tick, then cumulative frame
+  durations (the 0 -> 1 baseline interval is ignored by normalization). CLI
+  `unframe` reads `.raw` ticks and normalizes them to durations before calling
+  `unframe`.
 
 ### CasFile and `.txt`
 
@@ -173,11 +201,11 @@ PaddedBlock.wire   exactly 259 bytes: 0x16 + padded[256] + crc[2]
 ```text
 encode:   .txt -> CasFile -> logical blocks -> pad -> PaddedBlocks -> .hex
 decode:   .hex -> PaddedBlocks -> unpad -> CasFile -> .txt
-frame:    .hex -> PaddedBlocks -> frame -> durations -> canonical .raw
+frame:    .hex -> PaddedBlocks -> frame -> durations -> canonical .raw ticks
 unframe:  .raw -> ticks -> normalized durations -> unframe -> PaddedBlocks -> .hex
 save:     capture -> ticks -> [--raw evidence] -> normalized durations
           -> unframe -> PaddedBlocks -> .hex
-load:     .hex -> PaddedBlocks -> frame -> send
+load:     .hex -> PaddedBlocks -> send (send frames internally)
 inspect:  .raw/.hex/.txt -> human-readable view (not a codec)
 estimate: PaddedBlocks -> frame -> sum(durations) / 1e6
 ```
@@ -186,14 +214,53 @@ estimate: PaddedBlocks -> frame -> sum(durations) / 1e6
   durations; no command returns internal objects as its result.
 - `save --raw` writes captured evidence ticks before unframing; `.hex` is written
   only if unframe succeeds.
-- `Transport.send` and `Transport.estimate` accept `PaddedBlock`s.
-  `Transport.capture` returns captured ticks. `PigpioTransport` uses the same
-  `frame`/`unframe` boundary; no bit timing or framing constants in
-  `transport.py`. Its capture path may set `pi.set_glitch_filter` to drop short
-  pulses at the source, but that is an extra pruning layer, not a substitute for
-  `raw.durations_from_ticks`.
+- Base `Transport(send_pin=4, capture_pin=3)` owns public wrappers and shared
+  timing fields:
+  - `send(blocks: Sequence[PaddedBlock])`: reject empty input with
+    `ValueError`, set `expected_s = estimate(blocks)`, then call `_send`.
+  - `capture(name, mode="A") -> list[int]`: call `_capture`.
+  - `estimate(blocks) -> float`: `sum(frame(blocks)) / 1e6`, including gaps;
+    empty input is `0.0`.
+  - Subclasses implement private `_send`/`_capture` hooks. Hardware sets
+    `actual_s`; `FakeTransport` leaves it `None`.
+- `FakeTransport(ticks=())` records sent `PaddedBlock` lists and capture
+  `(name, mode)` calls, returns `list[int]` ticks, and performs no hardware I/O.
+- `PigpioTransport(send_pin=4, capture_pin=3, glitch_us=40, idle_ms=500,
+  timeout_s=10.0)` owns all hardware behavior; pigpio/pycjr imports stay inside
+  its methods and `transport.py` imports no framing constants or timing math.
+- Send contract:
+  - Connect/check daemon, check `set_mode(OUTPUT)` rc, write `LOAD "CAS1:"\n`,
+    sleep 0.5 s, then `wave_clear`.
+  - Build one looped one-bit pilot wave from the leader phase helper and one
+    looped one-bit trailer wave from the trailer phase helper.
+  - Per block, build the tx wave from `block_body_durations(block)` as
+    alternating `pigpio.pulse` high/low halves (sync bit + 259 wire bytes only),
+    check `wave_add_generic`/`wave_create`/`wave_chain`/`wave_delete` rcs,
+    `wave_chain(pilot_loop, tx, trailer_loop)`, wait until not busy, sleep
+    `block_gap_us() / 1_000_000` before the next block, then delete tx.
+  - On every path clear waves and stop the pigpio client; `actual_s` excludes
+    keystroke pre-roll and is only set on success.
+- Capture contract:
+  - Connect/check daemon, check `set_mode(INPUT)`, set glitch filter
+    (`glitch_us`), set watchdog (`idle_ms`), record baseline tick, then register
+    an `EITHER_EDGE` callback. Setup calls check nonzero rcs, and teardown
+    always disables watchdog/filter and stops the client.
+  - Arming sequence mirrors `save.py`: setup -> sleep 0.5 s -> write
+    `SAVE "<name>", <mode>\n` -> sleep 0.5 s -> wait up to `timeout_s`.
+  - Callback state machine: `syncing` waits for the first watchdog timeout
+    (idle baseline) before any edge and fails loudly on a stray pre-idle edge;
+    `armed` accepts the first edge and enters `recording`; `recording` appends
+    edges until watchdog timeout -> `done` (timeout event itself is not an
+    edge). `wait` raises `TimeoutError` on timeout or `RuntimeError` on stray
+    signal; a completed capture with zero edge ticks is also `RuntimeError`.
+  - On success append one closing idle tick via `get_current_tick()` before
+    teardown and return ticks only: baseline, captured edges, closing sample.
+    With the 500 ms watchdog, the closing interval normalizes to a terminal gap
+    before teardown. Debug prints are omitted.
 - `frame` produces canonical synthetic `.raw`; `save --raw` preserves actual
-  capture ticks.
+  capture ticks. Legacy `cli.load_py` migrates minimally to parse `PaddedBlock`s
+  and use the new transport in step 5; the full CLI command matrix and deletion
+  of old `Edge`/`Symbol`/`Block`/legacy raw helpers happen in CLI composition.
 
 ## Commit order
 
@@ -210,14 +277,24 @@ estimate: PaddedBlocks -> frame -> sum(durations) / 1e6
    pruning and baseline drop), and `framing.unframe`; assert `hi.raw` yields the
    two `PaddedBlock`s matching `hi.hex`; add `cassio/tests/test_raw.py`,
    `cassio/tests/test_framing.py`.
-5. **Frame + transport.** Implement `frame`, `PigpioTransport` send/capture
-   (capture returns ticks), `FakeTransport`; test save/load with fake transport
-   and estimate. Add `cassio/tests/test_transport.py`.
-6. **CLI composition.** Wire `encode`, `decode`, `frame`, `unframe`, `save`,
-   `load`, `inspect`; implement `save --raw`; add `cassio/tests/test_cli.py`
-   covering the command matrix and the `.txt -> .hex -> .txt` loop.
-7. **Docs and gates.** Update README/ROADMAP formats and gates after the
-   implementation lands.
+5. **Frame + transport.** Implement framing phase helpers, `bits_to_durations`,
+   and `frame`; rework `Transport`/`PigpioTransport` send and `estimate` around
+   `PaddedBlock`/`frame`; implement hardware capture state machine returning
+   ticks (baseline + edges + closing sample), `FakeTransport`; minimally migrate
+   `cli.load_py` to `PaddedBlock`. Add canonical frame/roundtrip tests,
+   `cassio/tests/test_transport.py` (estimate, fake send/capture, pulses/waves,
+   capture state/failures/cleanup), shell evidence, and FRM/TX gate rows.
+6. **Fresh fixtures.** With the validated transport/raw path, capture `empty`,
+   `ascii`, `token`, `full`, `full+1`, `multi` one at a time; record `.raw`,
+   clean `.txt`, `.hex`, and manifest rows; lock each fixture's gates before
+   moving to the next.
+7. **CLI composition.** Wire `encode`, `decode`, `frame`, `unframe`, `save`,
+   `load`, `inspect`; implement `save --raw` and frame/unframe tick conversion;
+   delete legacy `Edge`, `Symbol`, `Block`, and old raw/decoder helpers; add
+   `cassio/tests/test_cli.py` covering the command matrix and the
+   `.txt -> .hex -> .txt` loop.
+8. **Docs and gates.** Update README/ROADMAP formats and remaining gates after
+   the implementation lands.
 
 Each commit must keep the suite green. The shell golden test plus focused
 `unittest` files are the verification baseline.
