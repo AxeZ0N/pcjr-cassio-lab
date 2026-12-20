@@ -1,13 +1,10 @@
 import io
-import os
 import unittest
 from pathlib import Path
 
 from cassio.raw import durations_from_ticks, read_raw, write_raw
 
 RAW_PATH = Path(__file__).resolve().parents[2] / "hi.raw"
-PENDING = os.environ.get("CASSIO_STEP4") != "1"
-PENDING_REASON = "step 4 pending; run with CASSIO_STEP4=1"
 
 
 def golden_text() -> str:
@@ -18,7 +15,6 @@ def read_text(text: str) -> list[int]:
     return read_raw(io.StringIO(text))
 
 
-@unittest.skipIf(PENDING, PENDING_REASON)
 class RawIoTests(unittest.TestCase):
     def test_read_golden_ticks(self) -> None:
         ticks = read_text(golden_text())
@@ -70,7 +66,6 @@ class RawIoTests(unittest.TestCase):
         self.assertEqual(out.getvalue(), "")
 
 
-@unittest.skipIf(PENDING, PENDING_REASON)
 class RawRejectTests(unittest.TestCase):
     def test_rejects_bad_line_shape(self) -> None:
         for text in ("0\n", "0,0,0\n", "0,0\n\n466,1\n"):
@@ -107,7 +102,6 @@ class RawRejectTests(unittest.TestCase):
                     read_text(text)
 
 
-@unittest.skipIf(PENDING, PENDING_REASON)
 class DurationTests(unittest.TestCase):
     def test_drops_baseline_interval(self) -> None:
         self.assertEqual(durations_from_ticks([0, 466, 966, 1466]), [500, 500])

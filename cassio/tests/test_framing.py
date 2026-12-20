@@ -1,4 +1,3 @@
-import os
 import unittest
 from pathlib import Path
 
@@ -8,8 +7,6 @@ from cassio.framing import BIT_0_US, BIT_1_US, BLOCK_GAP_US, DecodeError
 
 HEX_PATH = Path(__file__).resolve().parents[2] / "hi.hex"
 RAW_PATH = Path(__file__).resolve().parents[2] / "hi.raw"
-PENDING = os.environ.get("CASSIO_STEP4") != "1"
-PENDING_REASON = "step 4 pending; run with CASSIO_STEP4=1"
 
 
 def golden_blocks() -> list[PaddedBlock]:
@@ -43,7 +40,6 @@ def golden_durations() -> list[int]:
     return raw.durations_from_ticks(ticks)
 
 
-@unittest.skipIf(PENDING, PENDING_REASON)
 class UnframeGoldenTests(unittest.TestCase):
     def test_unframe_golden_capture(self) -> None:
         blocks = list(framing.unframe(golden_durations()))
@@ -71,7 +67,6 @@ class UnframeGoldenTests(unittest.TestCase):
         self.assertEqual(blocks, [PaddedBlock(wire) for wire in wires])
 
 
-@unittest.skipIf(PENDING, PENDING_REASON)
 class UnframeRejectTests(unittest.TestCase):
     def test_rejects_short_leader(self) -> None:
         wire = golden_blocks()[0].wire

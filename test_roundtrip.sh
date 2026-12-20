@@ -45,10 +45,31 @@ for block in cas.to_blocks():
 PY
 cmp -s "$tmp/hi.hex" hi.hex || fail "clean text re-encodes to different blocks"
 
+# Tick-only .raw path: byte-identical I/O, then hi.raw -> unframe -> hi.hex.
+python3 - "$tmp" > "$tmp/hi.raw.hex" <<'PY'
+import io
+import sys
+from pathlib import Path
+
+from cassio.framing import unframe
+from cassio.raw import durations_from_ticks, read_raw, write_raw
+
+ticks = read_raw(io.StringIO(Path("hi.raw").read_text()))
+
+written = io.StringIO()
+write_raw(ticks, written)
+Path(sys.argv[1], "hi.raw").write_text(written.getvalue())
+
+for block in unframe(durations_from_ticks(ticks)):
+    print(block.to_hex())
+PY
+cmp -s "$tmp/hi.raw" hi.raw || fail "read/write of hi.raw is not byte-identical"
+cmp -s "$tmp/hi.raw.hex" hi.hex || fail "unframed hi.raw differs from hi.hex"
+
 # Legacy CLI still reads the frozen legacy text until it migrates.
 python3 -m cassio encode -i hi.legacy.txt -o "$tmp/cli.hex"
 cmp -s "$tmp/cli.hex" hi.hex || fail "cassio CLI output differs from hi.hex"
 
 python3 -m unittest discover -s cassio/tests -t . || fail "unit tests failed"
 
-echo "ok: legacy hi.raw -> hi.legacy.txt, clean hi.txt <-> hi.hex; unit tests green"
+echo "ok: legacy golden, hi.raw -> unframe -> hi.hex, clean hi.txt <-> hi.hex; unit tests green"

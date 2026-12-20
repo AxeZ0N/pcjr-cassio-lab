@@ -9,10 +9,10 @@ Done:
   types, `.hex`, unit suite.
 - [x] CasFile + clean `.txt`: `CasFile` blocks/text boundaries; `hi.txt` frozen
   as `hi.legacy.txt`; clean `hi.txt` regenerated from `hi.hex`.
+- [x] Raw + unframe: tick-only `.raw` I/O, normalization/glitch rule, and
+  `unframe`; `hi.raw` yields the two `PaddedBlock`s in `hi.hex`.
 
 Next:
-- [ ] **Raw + unframe:** tick-only `.raw` I/O, normalization/glitch rule, and
-  `unframe`; assert `hi.raw` yields the two `PaddedBlock`s in `hi.hex`.
 - [ ] Capture fresh fixtures: `empty`, `ascii`, `token`, `full`, `full+1`, `multi`.
 - [ ] **Frame + transport:** `frame`, `PigpioTransport` send/capture returning
   ticks, `FakeTransport`, `estimate`.
@@ -27,10 +27,9 @@ Prime reference: root `hi.raw`, `hi.legacy.txt`, clean `hi.txt`, `hi.hex`.
 `hi.raw` and `hi.hex` are immutable; `hi.legacy.txt` preserves the old legacy
 decode output before clean regeneration.
 
-**Now:** step 4, decode the capture through the new reversible path:
-`hi.raw --unframe--> hi.hex --decode--> clean hi.txt`. Keep the legacy decoder
-in `test_roundtrip.sh` as the oracle for `hi.legacy.txt` until the new path is
-locked.
+**Now:** step 5, frame + transport: `frame`, `PigpioTransport` send/capture
+returning ticks, `FakeTransport`, and `estimate`. Keep the legacy decoder in
+`test_roundtrip.sh` as the oracle for `hi.legacy.txt`.
 
 **Then:** capture one fixture at a time. Minimum pass first, then lock its gates
 and reject everything else.
