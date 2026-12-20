@@ -22,7 +22,7 @@ to this command matrix in the CLI step.
 import argparse
 import sys
 
-from .blocks import Block
+from .blocks import PaddedBlock
 from .transport import Transport, FakeTransport, PigpioTransport
 
 from . import raw, framing, casfile
@@ -33,19 +33,19 @@ STDOUT = "/dev/stdout"
 
 def load_py(infile: str, transport: Transport) -> None:
     """
-    Legacy .hex -> Block -> transport.send path; migrates to PaddedBlock in
-    the CLI step.
+    Minimal .hex -> PaddedBlock -> transport.send path; full CLI composition
+    and output migration follow in the CLI step.
     """
     with open(infile, 'r') as f: lines = f.read().strip().splitlines()
 
-    tx_blocks = [Block.parse(b) for b in lines]
+    tx_blocks = [PaddedBlock.from_hex(b) for b in lines]
     transport.send(tx_blocks)
 
     if transport.actual_s is not None:
         print(f"Actual tx time: {transport.actual_s:.3f}", file=sys.stderr)
     else:
         for i,b in enumerate(transport.sent[0]):
-            print(f"Block #{i}:\n{b.render()}", file=sys.stderr)
+            print(f"Block #{i}:\n{b.to_hex()}", file=sys.stderr)
     print(f"Expected tx time: {transport.expected_s:.3f}", file=sys.stderr)
 
 
