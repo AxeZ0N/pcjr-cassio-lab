@@ -11,7 +11,7 @@ constants for a both-edge capture.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Sequence
 from enum import IntEnum
 from functools import wraps
 import time
@@ -38,6 +38,10 @@ BIT_1_US = 500
 PILOT_BITS = 256 * 8
 TRAILER_BITS = 4 * 8
 BLOCK_BITS = 259 * 8
+
+# Minimum leader and trailer runs, counted in half-periods, not bits.
+MIN_LEADER_HALVES = 2048  # 1024 one-bits
+MIN_TRAILER_HALVES = 60  # 30 one-bits; captures carry 60 halves
 
 # Minimum inter-block gap in captures, and the matching playback delay.
 BLOCK_GAP_US = 450_000
@@ -96,74 +100,68 @@ def durations_to_bits(durations: Iterable[int]) -> list[int]:
     return bits
 
 
+def _half(duration: int) -> int:
+    """Classify one half-period duration as a zero or one half."""
+    if BIT_0_RANGE[0] <= duration <= BIT_0_RANGE[1]:
+        return 0
+    if BIT_1_RANGE[0] <= duration <= BIT_1_RANGE[1]:
+        return 1
+    raise DecodeError(f"unknown half-period: {duration} us")
+
+
+def _decode_block(halves: Sequence[int]) -> PaddedBlock:
+    """Decode one gap-delimited leader/sync/data/trailer segment."""
+    i = 0
+
+    # Leader: a run of one-halves, never paired, until the first zero-half.
+    while i < len(halves) and _half(halves[i]) == 1:
+        i += 1
+    if i < MIN_LEADER_HALVES:
+        raise DecodeError(f"leader too short: {i} halves")
+
+    # Sync bit: two zero-halves.
+    if i + 2 > len(halves):
+        raise DecodeError("truncated block")
+    if _half(halves[i]) != 0 or _half(halves[i + 1]) != 0:
+        raise DecodeError("invalid sync bit")
+    i += 2
+
+    # Data: exactly WIRE_BYTES bytes, most significant bit first.
+    wire = bytearray()
+    for _ in range(WIRE_BYTES):
+        byte = 0
+        for _ in range(8):
+            if i + 2 > len(halves):
+                raise DecodeError("truncated block")
+            high, low = _half(halves[i]), _half(halves[i + 1])
+            if high != low:
+                raise DecodeError("mixed half-period pair")
+            byte = (byte << 1) | high
+            i += 2
+        wire.append(byte)
+
+    # Trailer: a run of one-halves until the gap or end of capture.
+    trailer = 0
+    while i < len(halves):
+        if _half(halves[i]) != 1:
+            raise DecodeError("non-one half in trailer")
+        trailer += 1
+        i += 1
+    if trailer < MIN_TRAILER_HALVES:
+        raise DecodeError(f"trailer too short: {trailer} halves")
+
+    return PaddedBlock(bytes(wire))
+
+
 def unframe(durations: Iterable[int]) -> Iterator[PaddedBlock]:
     """Decode normalized edge-to-edge durations into wire blocks."""
-    debug = not False
-
-    state = None
-    state = "PILOT"
-    my_bytes = []
-    my_blocks = []
-    bits = b''
-    bit_reg = ''
-    byte_reg = ''
-    trail = 0
-    pilot = 0
-
-    for d in durations:
-        if BIT_0_RANGE[0] <= d <= BIT_0_RANGE[1]:
-            if state == "SYNC_BIT_START": state = "DATA"
-            elif state == "DATA": bit_reg += '0'
-            elif state == "PILOT": 
-                if pilot >= 2048 * 2:
-                    state = "SYNC_BIT_START"
-                else:
-                    raise DecodeError(state)
-            elif state == "TRAIL": raise DecodeError(state)
-
-        elif BIT_1_RANGE[0] <= d <= BIT_1_RANGE[1]:
-            #if state is None: state = "PILOT"
-            if state == "PILOT": pilot += 1
-            elif state == "SYNC_BIT_START": raise DecodeError(state)
-            elif state == "DATA": bit_reg += '1'
-            elif state == "TRAIL": trail += 1
-
-        elif d >= BLOCK_GAP_US:
-            if state not in ("TRAIL","PILOT"): raise DecodeError(state)
-            elif state == "TRAIL":
-                state = "PILOT"
-
-        if trail >= 60 and state in ("TRAIL","PILOT"):
-            state = "PILOT"
-            my_blocks += [PaddedBlock(bytes(my_bytes))]
-            byte_reg = ''
-            bit_reg = ''
-            bits = ''
-            my_bytes = []
-            trail = 0
-
-        if len(bit_reg) == 2:
-            if bit_reg in ('00','11'): byte_reg += bit_reg[0]
-            else: raise DecodeError(bit_reg)
-            bit_reg = ''
-
-        if len(byte_reg) == 8:
-            my_bytes.append(int(byte_reg,2))
-            byte_reg = ''
-
-        if len(my_bytes) >= WIRE_BYTES: state = "TRAIL"
-
-        if debug:
-            print(d)
-            print(f"Bytes: {my_bytes}")
-            print(f"Bits: {bits}")
-            print(f"Bit Reg: {bit_reg}")
-            print(f"Byte Reg: {byte_reg}")
-            print(f"State: {state}")
-            print(f"Trail: {trail}")
-
-
-    if state not in ("PILOT"):
-        raise DecodeError("Final state not PILOT")
-
-    return my_blocks
+    block: list[int] = []
+    for duration in durations:
+        if duration >= BLOCK_GAP_US:
+            if block:
+                yield _decode_block(block)
+                block = []
+        else:
+            block.append(duration)
+    if block:
+        yield _decode_block(block)
