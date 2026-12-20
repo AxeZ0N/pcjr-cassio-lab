@@ -66,10 +66,54 @@ PY
 cmp -s "$tmp/hi.raw" hi.raw || fail "read/write of hi.raw is not byte-identical"
 cmp -s "$tmp/hi.raw.hex" hi.hex || fail "unframed hi.raw differs from hi.hex"
 
+# Frame -> ticks -> normalize -> unframe returns the same wire blocks.
+python3 - "$tmp" <<'PY'
+import sys
+from pathlib import Path
+
+from cassio.blocks import PaddedBlock
+from cassio.framing import frame, unframe
+from cassio.raw import durations_from_ticks
+
+blocks = [
+    PaddedBlock.from_hex(line)
+    for line in Path("hi.hex").read_text().splitlines()
+]
+ticks = [0, 1]
+for duration in frame(blocks):
+    ticks.append(ticks[-1] + duration)
+roundtripped = list(unframe(durations_from_ticks(ticks)))
+Path(sys.argv[1], "framed.hex").write_text(
+    "".join(f"{block.to_hex()}\n" for block in roundtripped)
+)
+PY
+cmp -s "$tmp/framed.hex" hi.hex || fail "framed hi.hex differs after ticks round-trip"
+
+# Fake load sends the wire blocks and reports the framed estimate.
+python3 -m cassio load --fake -i hi.hex > "$tmp/load.out" 2> "$tmp/load.err" \
+    || fail "cassio load --fake failed"
+[ ! -s "$tmp/load.out" ] || fail "cassio load --fake wrote to stdout"
+python3 - <<'PY' > "$tmp/load.expected"
+from pathlib import Path
+
+lines = Path("hi.hex").read_text().splitlines()
+print("Block #0:")
+print(lines[0])
+print("Block #1:")
+print(lines[1])
+print("Expected tx time: 6.853")
+PY
+cmp -s "$tmp/load.err" "$tmp/load.expected" || fail "fake load output differs"
+
 # Legacy CLI still reads the frozen legacy text until it migrates.
 python3 -m cassio encode -i hi.legacy.txt -o "$tmp/cli.hex"
 cmp -s "$tmp/cli.hex" hi.hex || fail "cassio CLI output differs from hi.hex"
 
-python3 -m unittest discover -s cassio/tests -t . || fail "unit tests failed"
+unit_out=$(python3 -m unittest discover -s cassio/tests -t . 2>&1) \
+    || fail "unit tests failed"
+printf '%s\n' "$unit_out" | grep -Eq '^Ran 144 tests in [0-9.]+s$' \
+    || fail "unexpected unit test count: $unit_out"
+[ "$(printf '%s\n' "$unit_out" | tail -n 1)" = "OK" ] \
+    || fail "unit tests did not finish OK"
 
-echo "ok: legacy golden, hi.raw -> unframe -> hi.hex, clean hi.txt <-> hi.hex; unit tests green"
+echo "ok: legacy golden, hi.raw -> unframe -> hi.hex, clean hi.txt <-> hi.hex, frame/ticks round-trip, fake load; 144 tests green"
