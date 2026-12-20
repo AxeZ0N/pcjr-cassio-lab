@@ -118,6 +118,11 @@ PaddedBlock.wire   exactly 259 bytes: 0x16 + padded[256] + crc[2]
   edge-to-edge durations.
 - The same normalization applies to hardware capture before unframe/blocks are
   produced.
+- `PigpioTransport.capture` also enables pigpio's `set_glitch_filter` as a
+  capture-time pruning layer. It is an optimization, not a replacement:
+  software normalization still runs on every `.raw` input and is idempotent on
+  already-filtered ticks. Legacy `save.py` uses a 40 us filter, which is why
+  `test.raw.test` still contains 60 us pulses.
 - `Transport.capture()` returns actual captured ticks (`list[int]`), including
   baseline and closing idle samples.
 - `Edge` and `Symbol` are deleted. No level or edge wrapper in framing, blocks,
@@ -184,7 +189,9 @@ estimate: PaddedBlocks -> frame -> sum(durations) / 1e6
 - `Transport.send` and `Transport.estimate` accept `PaddedBlock`s.
   `Transport.capture` returns captured ticks. `PigpioTransport` uses the same
   `frame`/`unframe` boundary; no bit timing or framing constants in
-  `transport.py`.
+  `transport.py`. Its capture path may set `pi.set_glitch_filter` to drop short
+  pulses at the source, but that is an extra pruning layer, not a substitute for
+  `raw.durations_from_ticks`.
 - `frame` produces canonical synthetic `.raw`; `save --raw` preserves actual
   capture ticks.
 

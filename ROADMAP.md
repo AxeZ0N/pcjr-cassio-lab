@@ -100,6 +100,10 @@ annoying.
 - For decoding, raw normalization drops the baseline-to-first-edge interval and
   prunes any pulse `< 150 us` by removing both bounding ticks and merging the
   neighboring intervals until stable.
+- `PigpioTransport.capture` can enable pigpio's `set_glitch_filter` as a
+  capture-time pruning layer. Software normalization still runs on every `.raw`
+  file and is idempotent; legacy `save.py` uses a 40 us filter, so 60 us pulses
+  remain in `test.raw.test`.
 
 ### `.txt` — golden canonical logical text
 - LF-only ASCII text.
