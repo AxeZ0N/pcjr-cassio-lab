@@ -43,6 +43,9 @@ BLOCK_BITS = 259 * 8
 MIN_LEADER_HALVES = 2048  # 1024 one-bits
 MIN_TRAILER_HALVES = 60  # 30 one-bits; captures carry 60 halves
 
+# Each bit is two half-periods; a wire byte is eight bits.
+HALVES_PER_BYTE = 2 * 8
+
 # Minimum inter-block gap in captures, and the matching playback delay.
 BLOCK_GAP_US = 450_000
 BLOCK_GAP_S = BLOCK_GAP_US / 1_000_000
@@ -100,8 +103,8 @@ def durations_to_bits(durations: Iterable[int]) -> list[int]:
     return bits
 
 
-def _half(duration: int) -> int:
-    """Classify one half-period duration as a zero or one half."""
+def _classify_half(duration: int) -> int:
+    """Classify one half-period duration as a zero half or a one half."""
     if BIT_0_RANGE[0] <= duration <= BIT_0_RANGE[1]:
         return 0
     if BIT_1_RANGE[0] <= duration <= BIT_1_RANGE[1]:
@@ -109,48 +112,55 @@ def _half(duration: int) -> int:
     raise DecodeError(f"unknown half-period: {duration} us")
 
 
-def _decode_block(halves: Sequence[int]) -> PaddedBlock:
-    """Decode one gap-delimited leader/sync/data/trailer segment."""
-    i = 0
+def _leader_end(halves: Sequence[int]) -> int:
+    """Validate the leader and return the index of its terminating zero-half."""
+    end = 0
+    while end < len(halves) and halves[end] == 1:
+        end += 1
+    if end < MIN_LEADER_HALVES:
+        raise DecodeError(f"leader too short: {end} halves")
+    return end
 
-    # Leader: a run of one-halves, never paired, until the first zero-half.
-    while i < len(halves) and _half(halves[i]) == 1:
-        i += 1
-    if i < MIN_LEADER_HALVES:
-        raise DecodeError(f"leader too short: {i} halves")
 
-    # Sync bit: two zero-halves.
-    if i + 2 > len(halves):
+def _wire_bytes(halves: Sequence[int], start: int) -> tuple[bytes, int]:
+    """Decode WIRE_BYTES bytes from paired halves, returning bytes and end index."""
+    end = start + HALVES_PER_BYTE * WIRE_BYTES
+    if end > len(halves):
         raise DecodeError("truncated block")
-    if _half(halves[i]) != 0 or _half(halves[i + 1]) != 0:
-        raise DecodeError("invalid sync bit")
-    i += 2
 
-    # Data: exactly WIRE_BYTES bytes, most significant bit first.
     wire = bytearray()
-    for _ in range(WIRE_BYTES):
+    for i in range(start, end, HALVES_PER_BYTE):
         byte = 0
-        for _ in range(8):
-            if i + 2 > len(halves):
-                raise DecodeError("truncated block")
-            high, low = _half(halves[i]), _half(halves[i + 1])
+        for j in range(i, i + HALVES_PER_BYTE, 2):
+            high, low = halves[j], halves[j + 1]
             if high != low:
                 raise DecodeError("mixed half-period pair")
             byte = (byte << 1) | high
-            i += 2
         wire.append(byte)
+    return bytes(wire), end
 
-    # Trailer: a run of one-halves until the gap or end of capture.
-    trailer = 0
-    while i < len(halves):
-        if _half(halves[i]) != 1:
-            raise DecodeError("non-one half in trailer")
-        trailer += 1
-        i += 1
+
+def _check_trailer(halves: Sequence[int], start: int) -> None:
+    """Require the remaining halves to be a long-enough run of one-halves."""
+    if any(half != 1 for half in halves[start:]):
+        raise DecodeError("non-one half in trailer")
+    trailer = len(halves) - start
     if trailer < MIN_TRAILER_HALVES:
         raise DecodeError(f"trailer too short: {trailer} halves")
 
-    return PaddedBlock(bytes(wire))
+
+def _decode_block(durations: Sequence[int]) -> PaddedBlock:
+    """Decode one gap-delimited leader/sync/data/trailer segment."""
+    halves = [_classify_half(duration) for duration in durations]
+
+    sync_start = _leader_end(halves)
+    if halves[sync_start:sync_start + 2] != [0, 0]:
+        raise DecodeError("invalid sync bit")
+
+    data_start = sync_start + 2
+    data, trailer_start = _wire_bytes(halves, data_start)
+    _check_trailer(halves, trailer_start)
+    return PaddedBlock(data)
 
 
 def unframe(durations: Iterable[int]) -> Iterator[PaddedBlock]:
