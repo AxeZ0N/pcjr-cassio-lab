@@ -14,17 +14,59 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
+from itertools import batched, pairwise
 from typing import TextIO
 
 from .framing import (
     BLOCK_BITS,
     BLOCK_GAP_US,
-    PILOT_BITS,
-    TRAILER_BITS,
+    MIN_HALF_US,
     DecodeError,
 )
 
 
+def read_raw(stream: TextIO) -> list[int]:
+    """Read ``tick_us,level`` lines into captured edge ticks."""
+    ticks: list[int] = []
+
+    for line in stream:
+        fields = line.rstrip("\r\n").split(",")
+        if len(fields) != 2:
+            raise ValueError(f"invalid raw line: {line!r}")
+
+        tick_text, level_text = fields
+        if not tick_text.isascii() or not tick_text.isdecimal():
+            raise ValueError(f"invalid raw tick: {tick_text!r}")
+        if level_text not in ("0", "1"):
+            raise ValueError(f"invalid raw level: {level_text!r}")
+
+        tick = int(tick_text)
+        if ticks and tick <= ticks[-1]:
+            raise ValueError("raw ticks must strictly increase")
+        ticks.append(tick)
+
+    return ticks
+
+
+def write_raw(ticks: Iterable[int], stream: TextIO) -> None:
+    """Write captured edge ticks as ``tick_us,level`` lines."""
+    for i, tick in enumerate(ticks):
+        stream.write(f"{tick},{i % 2}\n")
+
+
+def durations_from_ticks(ticks: Sequence[int]) -> list[int]:
+    """Drop baseline, prune narrow glitches, return edge-to-edge durations."""
+    kept: list[int] = []
+
+    for tick in ticks[1:]:
+        kept.append(tick)
+        while len(kept) >= 2 and kept[-1] - kept[-2] < MIN_HALF_US:
+            del kept[-2:]
+
+    return [b - a for a, b in pairwise(kept)]
+
+
+# Legacy helpers retained for decoder.py and the pre-migration CLI.
 @dataclass(frozen=True)
 class Edge:
     """Legacy captured edge; raw moves to tick-only I/O in the raw step."""
@@ -33,24 +75,7 @@ class Edge:
     level: int
 
 
-def read_raw(stream: TextIO) -> list[int]:
-    """Read ``tick_us,level`` lines into captured edge ticks."""
-    raise NotImplementedError("raw.read_raw")
-
-
-def write_raw(ticks: Iterable[int], stream: TextIO) -> None:
-    """Write captured edge ticks as ``tick_us,level`` lines."""
-    raise NotImplementedError("raw.write_raw")
-
-
-def durations_from_ticks(ticks: Sequence[int]) -> list[int]:
-    """Drop baseline, prune narrow glitches, return edge-to-edge durations."""
-    raise NotImplementedError("raw.durations_from_ticks")
-
-
 def half_bits_to_bits(half_bits: list[int]) -> str:
-    from itertools import batched
-
     pairs = [''.join(p) for p in batched(map(str, half_bits), 2)]
 
     if any(p not in ('00', '11') for p in pairs):

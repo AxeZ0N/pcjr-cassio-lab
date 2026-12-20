@@ -31,6 +31,13 @@ class RawIoTests(unittest.TestCase):
     def test_read_ignores_levels(self) -> None:
         self.assertEqual(read_text("0,1\n466,0\n996,1\n"), [0, 466, 996])
 
+    def test_read_empty_stream(self) -> None:
+        self.assertEqual(read_text(""), [])
+
+    def test_read_does_not_require_alternating_levels(self) -> None:
+        # PLAN: level is validated as 0/1 only and otherwise ignored.
+        self.assertEqual(read_text("0,0\n466,0\n996,1\n"), [0, 466, 996])
+
     def test_roundtrip_golden_byte_identical(self) -> None:
         text = golden_text()
         out = io.StringIO()
@@ -55,6 +62,13 @@ class RawIoTests(unittest.TestCase):
 
         self.assertEqual(out.getvalue(), "0,0\n466,1\n")
 
+    def test_write_empty_ticks(self) -> None:
+        out = io.StringIO()
+
+        write_raw([], out)
+
+        self.assertEqual(out.getvalue(), "")
+
 
 @unittest.skipIf(PENDING, PENDING_REASON)
 class RawRejectTests(unittest.TestCase):
@@ -70,8 +84,18 @@ class RawRejectTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     read_text(text)
 
+    def test_rejects_loose_tick_syntax(self) -> None:
+        cases = (
+            "+0,0\n", " 0,0\n", "0 ,0\n", "1_0,1\n", "-1,0\n", "0x10,0\n",
+        )
+        for text in cases:
+            with self.subTest(text=text):
+                with self.assertRaises(ValueError):
+                    read_text(text)
+
     def test_rejects_bad_level(self) -> None:
-        for text in ("0,2\n", "0,-1\n"):
+        cases = ("0,2\n", "0,-1\n", "0, 0\n", "0,0 \n", "0,00\n", "0,+0\n")
+        for text in cases:
             with self.subTest(text=text):
                 with self.assertRaises(ValueError):
                     read_text(text)
@@ -87,6 +111,11 @@ class RawRejectTests(unittest.TestCase):
 class DurationTests(unittest.TestCase):
     def test_drops_baseline_interval(self) -> None:
         self.assertEqual(durations_from_ticks([0, 466, 966, 1466]), [500, 500])
+
+    def test_durations_need_two_edges_after_baseline(self) -> None:
+        self.assertEqual(durations_from_ticks([]), [])
+        self.assertEqual(durations_from_ticks([5]), [])
+        self.assertEqual(durations_from_ticks([0, 466]), [])
 
     def test_prunes_glitch_and_merges_neighbors(self) -> None:
         ticks = [0, 466, 966, 1466, 1526, 2026]
