@@ -20,6 +20,7 @@ from .framing import (
     bits_to_durations,
     classify,
     durations_to_bits,
+    frame,
     symbol_to_us,
     unframe,
 )
@@ -43,6 +44,7 @@ __all__ = [
     "crc16",
     "durations_from_ticks",
     "durations_to_bits",
+    "frame",
     "parse_container",
     "read_raw",
     "render_container",

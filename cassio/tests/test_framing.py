@@ -40,6 +40,96 @@ def golden_durations() -> list[int]:
     return raw.durations_from_ticks(ticks)
 
 
+class FramingPhaseTests(unittest.TestCase):
+    def test_leader_durations(self) -> None:
+        self.assertEqual(framing.leader_durations(), [BIT_1_US] * 4096)
+
+    def test_sync_durations(self) -> None:
+        self.assertEqual(framing.sync_durations(), [BIT_0_US, BIT_0_US])
+
+    def test_trailer_durations(self) -> None:
+        self.assertEqual(framing.trailer_durations(), [BIT_1_US] * 64)
+
+    def test_block_gap_us(self) -> None:
+        self.assertEqual(framing.block_gap_us(), BLOCK_GAP_US)
+
+    def test_wire_durations_most_significant_bit_first(self) -> None:
+        self.assertEqual(
+            framing.wire_durations(b"\x80"),
+            [BIT_1_US, BIT_1_US] + [BIT_0_US, BIT_0_US] * 7,
+        )
+
+    def test_block_body_durations(self) -> None:
+        block = golden_blocks()[0]
+        body = framing.block_body_durations(block)
+
+        self.assertEqual(len(body), 4146)
+        self.assertEqual(body[:2], framing.sync_durations())
+        self.assertEqual(body[2:], framing.wire_durations(block.wire))
+
+    def test_bits_to_durations(self) -> None:
+        self.assertEqual(
+            framing.bits_to_durations([1, 0, 1]),
+            [500, 500, 250, 250, 500, 500],
+        )
+
+    def test_bits_to_durations_rejects_non_bits(self) -> None:
+        for bit in (-1, 2, None, "1"):
+            with self.subTest(bit=bit):
+                with self.assertRaises(ValueError):
+                    framing.bits_to_durations([bit])
+
+
+class FrameTests(unittest.TestCase):
+    def test_frame_empty(self) -> None:
+        self.assertEqual(list(framing.frame([])), [])
+
+    def test_frame_canonical_phases(self) -> None:
+        block = golden_blocks()[0]
+        durations = list(framing.frame([block]))
+
+        self.assertEqual(
+            len(durations),
+            len(framing.leader_durations())
+            + len(framing.block_body_durations(block))
+            + len(framing.trailer_durations()),
+        )
+        self.assertEqual(durations[:4096], [BIT_1_US] * 4096)
+        self.assertEqual(durations[4096:4098], [BIT_0_US, BIT_0_US])
+        self.assertEqual(
+            durations[4098:4098 + 4144],
+            framing.wire_durations(block.wire),
+        )
+        self.assertEqual(durations[-64:], [BIT_1_US] * 64)
+
+    def test_frame_puts_one_gap_between_blocks(self) -> None:
+        blocks = golden_blocks()
+        durations = list(framing.frame(blocks))
+
+        block_size = sum(
+            (
+                len(framing.leader_durations()),
+                len(framing.block_body_durations(blocks[0])),
+                len(framing.trailer_durations()),
+            )
+        )
+        self.assertEqual(len(durations), 2 * block_size + 1)
+        self.assertEqual(durations[block_size], BLOCK_GAP_US)
+
+    def test_frame_accepts_iterator(self) -> None:
+        blocks = golden_blocks()
+
+        self.assertEqual(
+            list(framing.frame(iter(blocks))),
+            list(framing.frame(blocks)),
+        )
+
+    def test_frame_unframe_roundtrip(self) -> None:
+        blocks = golden_blocks()
+
+        self.assertEqual(list(framing.unframe(framing.frame(blocks))), blocks)
+
+
 class UnframeGoldenTests(unittest.TestCase):
     def test_unframe_golden_capture(self) -> None:
         blocks = list(framing.unframe(golden_durations()))

@@ -98,7 +98,61 @@ def bits_to_durations(bits: Iterable[int]) -> list[int]:
     Input: bit values, one 0 or 1 per bit.
     Output: edge-to-edge durations, two equal half-periods per bit.
     """
-    raise NotImplementedError("framing.bits_to_durations")
+    durations: list[int] = []
+    for bit in bits:
+        if bit == 0:
+            half_us = BIT_0_US
+        elif bit == 1:
+            half_us = BIT_1_US
+        else:
+            raise ValueError(f"bit must be 0 or 1, got {bit!r}")
+        durations.extend((half_us, half_us))
+    return durations
+
+
+def leader_durations() -> list[int]:
+    """Canonical leader: PILOT_BITS one-bits as edge-to-edge half-periods."""
+    return [BIT_1_US] * (PILOT_BITS * HALVES_PER_BIT)
+
+
+def sync_durations() -> list[int]:
+    """Sync bit: one zero-bit as two equal half-periods."""
+    return bits_to_durations((0,))
+
+
+def wire_durations(wire: bytes) -> list[int]:
+    """259 wire bytes, most significant bit first, as edge-to-edge halves."""
+    bits = (
+        (byte >> shift) & 1
+        for byte in wire
+        for shift in range(BITS_PER_BYTE - 1, -1, -1)
+    )
+    return bits_to_durations(bits)
+
+
+def block_body_durations(block: PaddedBlock) -> list[int]:
+    """Sync bit plus wire bytes, without leader, trailer, or gap."""
+    return sync_durations() + wire_durations(block.wire)
+
+
+def trailer_durations() -> list[int]:
+    """Canonical trailer: TRAILER_BITS one-bits as edge-to-edge halves."""
+    return [BIT_1_US] * (TRAILER_BITS * HALVES_PER_BIT)
+
+
+def block_gap_us() -> int:
+    """Minimum inter-block gap duration in microseconds."""
+    return BLOCK_GAP_US
+
+
+def frame(blocks: Iterable[PaddedBlock]) -> Iterator[int]:
+    """Encode wire blocks into canonical edge-to-edge duration halves."""
+    for index, block in enumerate(blocks):
+        if index:
+            yield block_gap_us()
+        yield from leader_durations()
+        yield from block_body_durations(block)
+        yield from trailer_durations()
 
 
 def durations_to_bits(durations: Iterable[int]) -> list[int]:
