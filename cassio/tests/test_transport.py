@@ -10,13 +10,16 @@ from unittest import mock
 
 from cassio import cli, framing
 from cassio.blocks import PaddedBlock
+from cassio.raw import durations_from_ticks
 from cassio.transport import (
     FakeTransport,
     PigpioTransport,
+    _CaptureSession,
     _pulse_specs,
 )
 
 HEX_PATH = Path(__file__).resolve().parents[2] / "hi.hex"
+TIMEOUT = 24
 
 
 def golden_blocks() -> list[PaddedBlock]:
@@ -38,6 +41,7 @@ class FakePi:
         connected: bool = True,
         rcs: dict[str, int] | None = None,
         add_override: int | None = None,
+        tick_values: list[int] | None = None,
     ) -> None:
         self.connected = connected
         self.rcs = dict(rcs or {})
@@ -47,13 +51,42 @@ class FakePi:
         self.chains: list[list[int]] = []
         self.next_wid = 1
         self.stopped = False
+        self.tick_values = list(tick_values or [100, 9000])
+        self.tick_index = 0
+        self.callback_fn = None
 
-    def _rc(self, name: str) -> int:
+    def _rc(self, name: str, value: int | None = None) -> int:
+        if value is not None and f"{name}:{value}" in self.rcs:
+            return self.rcs[f"{name}:{value}"]
         return self.rcs.get(name, 0)
 
     def set_mode(self, pin: int, mode: int) -> int:
         self.calls.append(("set_mode", pin, mode))
-        return self._rc("set_mode")
+        return self._rc("set_mode", mode)
+
+    def set_glitch_filter(self, pin: int, glitch_us: int) -> int:
+        self.calls.append(("set_glitch_filter", pin, glitch_us))
+        return self._rc("set_glitch_filter", glitch_us)
+
+    def set_watchdog(self, pin: int, timeout_ms: int) -> int:
+        self.calls.append(("set_watchdog", pin, timeout_ms))
+        return self._rc("set_watchdog", timeout_ms)
+
+    def get_current_tick(self) -> int:
+        index = min(self.tick_index, len(self.tick_values) - 1)
+        tick = self.tick_values[index]
+        self.tick_index += 1
+        self.calls.append(("get_current_tick", tick))
+        return tick
+
+    def callback(self, pin: int, edge: int, callback_fn) -> None:
+        self.calls.append(("callback", pin, edge))
+        self.callback_fn = callback_fn
+
+    def emit(self, level: int, tick: int) -> None:
+        if self.callback_fn is None:
+            raise AssertionError("no pigpio callback registered")
+        self.callback_fn(0, level, tick)
 
     def wave_clear(self) -> int:
         self.calls.append(("wave_clear",))
@@ -98,7 +131,7 @@ def fake_pigpio(pi: FakePi):
     module.OUTPUT = 1
     module.INPUT = 0
     module.EITHER_EDGE = 1
-    module.TIMEOUT = 24
+    module.TIMEOUT = TIMEOUT
     module.pulse = FakePulse
     module.pi = lambda: pi
     with mock.patch.dict(sys.modules, {"pigpio": module}):
@@ -275,6 +308,257 @@ class PigpioSendTests(unittest.TestCase):
         self.assertTrue(pi.stopped)
         self.assertEqual(pi.calls[-1], ("stop",))
         self.assertEqual(pi.calls[-2], ("wave_clear",))
+
+
+class CaptureSessionTests(unittest.TestCase):
+    def test_state_sequence_appends_edges_only(self) -> None:
+        session = _CaptureSession()
+        session.add_baseline(0)
+
+        self.assertEqual(session.state, "syncing")
+        session.record(True, 10)
+        self.assertEqual(session.state, "armed")
+        session.record(False, 20)
+        self.assertEqual(session.state, "recording")
+        session.record(False, 30)
+        session.record(True, 40)
+
+        self.assertEqual(session.state, "done")
+        self.assertEqual(session.ticks, [0, 20, 30])
+        self.assertEqual(session.edge_count, 2)
+        session.wait(0)
+        session.record(False, 50)
+        self.assertEqual(session.ticks, [0, 20, 30])
+
+    def test_timeout_while_armed(self) -> None:
+        session = _CaptureSession()
+        session.add_baseline(0)
+        session.record(True, 10)
+
+        with self.assertRaises(TimeoutError):
+            session.wait(0.001)
+
+    def test_stray_signal_fails_loudly(self) -> None:
+        session = _CaptureSession()
+        session.add_baseline(0)
+        session.record(False, 10)
+
+        with self.assertRaisesRegex(RuntimeError, "Stray signal"):
+            session.wait(0)
+
+
+class PigpioCaptureTests(unittest.TestCase):
+    def test_capture_config_defaults(self) -> None:
+        transport = PigpioTransport()
+
+        self.assertEqual(transport.send_pin, 4)
+        self.assertEqual(transport.capture_pin, 3)
+        self.assertEqual(transport.glitch_us, 40)
+        self.assertEqual(transport.idle_ms, 500)
+        self.assertEqual(transport.timeout_s, 10.0)
+
+    def test_capture_mirrors_save_sequence_and_appends_closing_tick(self) -> None:
+        pi = FakePi(tick_values=[100, 9000])
+        transport = PigpioTransport()
+        events = []
+
+        def fake_sleep(seconds: float) -> None:
+            events.append(("sleep", seconds))
+
+        def fake_write(payload: str) -> None:
+            events.append(("write", payload))
+            pi.emit(TIMEOUT, 1000)
+            pi.emit(0, 2000)
+            pi.emit(1, 3000)
+            pi.emit(TIMEOUT, 4000)
+
+        with fake_pigpio(pi), \
+                mock.patch.object(transport, "_write", side_effect=fake_write), \
+                mock.patch("cassio.transport.time.sleep", side_effect=fake_sleep):
+            ticks = transport.capture("CAS1:TEST", "B")
+
+        self.assertEqual(ticks, [100, 2000, 3000, 9000])
+        self.assertEqual(
+            events,
+            [
+                ("sleep", 0.5),
+                ("write", 'SAVE "CAS1:TEST", B\n'),
+                ("sleep", 0.5),
+            ],
+        )
+        self.assertEqual(
+            pi.calls,
+            [
+                ("set_mode", 3, 0),
+                ("set_glitch_filter", 3, 40),
+                ("set_watchdog", 3, 500),
+                ("get_current_tick", 100),
+                ("callback", 3, 1),
+                ("get_current_tick", 9000),
+                ("set_watchdog", 3, 0),
+                ("set_glitch_filter", 3, 0),
+                ("stop",),
+            ],
+        )
+        self.assertTrue(pi.stopped)
+
+    def test_capture_uses_configured_pin_and_windows(self) -> None:
+        pi = FakePi(tick_values=[10, 90])
+        transport = PigpioTransport(
+            send_pin=5,
+            capture_pin=6,
+            glitch_us=20,
+            idle_ms=200,
+            timeout_s=1.5,
+        )
+
+        def fake_write(payload: str) -> None:
+            pi.emit(TIMEOUT, 20)
+            pi.emit(0, 30)
+            pi.emit(TIMEOUT, 40)
+
+        with fake_pigpio(pi), \
+                mock.patch.object(transport, "_write", side_effect=fake_write), \
+                mock.patch("cassio.transport.time.sleep"):
+            ticks = transport.capture("CAS1:TEST")
+
+        self.assertEqual(ticks, [10, 30, 90])
+        self.assertIn(("set_mode", 6, 0), pi.calls)
+        self.assertIn(("set_glitch_filter", 6, 20), pi.calls)
+        self.assertIn(("set_watchdog", 6, 200), pi.calls)
+        self.assertIn(("set_watchdog", 6, 0), pi.calls)
+        self.assertIn(("set_glitch_filter", 6, 0), pi.calls)
+
+    def test_capture_requires_daemon(self) -> None:
+        pi = FakePi(connected=False)
+        with fake_pigpio(pi):
+            with self.assertRaisesRegex(RuntimeError, "pigpiod not running"):
+                PigpioTransport().capture("CAS1:TEST")
+        self.assertFalse(pi.stopped)
+
+    def test_capture_rejects_stray_signal_and_cleans_up(self) -> None:
+        pi = FakePi()
+        transport = PigpioTransport()
+
+        def fake_write(payload: str) -> None:
+            pi.emit(0, 1000)
+
+        with fake_pigpio(pi), \
+                mock.patch.object(transport, "_write", side_effect=fake_write), \
+                mock.patch("cassio.transport.time.sleep"):
+            with self.assertRaisesRegex(RuntimeError, "Stray signal"):
+                transport.capture("CAS1:TEST")
+
+        self.assertTrue(pi.stopped)
+        self.assertIn(("set_watchdog", 3, 0), pi.calls)
+        self.assertIn(("set_glitch_filter", 3, 0), pi.calls)
+        self.assertEqual(pi.calls[-1], ("stop",))
+
+    def test_capture_timeout_raises_and_cleans_up(self) -> None:
+        pi = FakePi()
+        transport = PigpioTransport(timeout_s=0.001)
+
+        def fake_write(payload: str) -> None:
+            pi.emit(TIMEOUT, 500)
+
+        with fake_pigpio(pi), \
+                mock.patch.object(transport, "_write", side_effect=fake_write), \
+                mock.patch("cassio.transport.time.sleep"):
+            with self.assertRaises(TimeoutError):
+                transport.capture("CAS1:TEST")
+
+        self.assertTrue(pi.stopped)
+        self.assertIn(("set_watchdog", 3, 0), pi.calls)
+        self.assertIn(("set_glitch_filter", 3, 0), pi.calls)
+        self.assertEqual(pi.calls[-1], ("stop",))
+
+    def test_capture_checks_setup_rc_and_still_cleans_up(self) -> None:
+        pi = FakePi(rcs={"set_mode": -3})
+        transport = PigpioTransport()
+
+        with fake_pigpio(pi):
+            with self.assertRaisesRegex(
+                RuntimeError, r"set_mode\(GPIO3, INPUT\) failed: -3"
+            ):
+                transport.capture("CAS1:TEST")
+
+        self.assertEqual(
+            pi.calls,
+            [
+                ("set_mode", 3, 0),
+                ("set_watchdog", 3, 0),
+                ("set_glitch_filter", 3, 0),
+                ("stop",),
+            ],
+        )
+
+    def test_capture_checks_cleanup_rc_after_success(self) -> None:
+        pi = FakePi(rcs={"set_watchdog:0": -5})
+        transport = PigpioTransport()
+
+        def fake_write(payload: str) -> None:
+            pi.emit(TIMEOUT, 20)
+            pi.emit(0, 30)
+            pi.emit(TIMEOUT, 40)
+
+        with fake_pigpio(pi), \
+                mock.patch.object(transport, "_write", side_effect=fake_write), \
+                mock.patch("cassio.transport.time.sleep"):
+            with self.assertRaisesRegex(
+                RuntimeError, r"set_watchdog\(GPIO3, 0\) failed: -5"
+            ):
+                transport.capture("CAS1:TEST")
+
+        self.assertTrue(pi.stopped)
+        self.assertIn(("set_glitch_filter", 3, 0), pi.calls)
+        self.assertEqual(pi.calls[-1], ("stop",))
+
+    def test_capture_requires_at_least_one_edge(self) -> None:
+        pi = FakePi()
+        transport = PigpioTransport()
+
+        with fake_pigpio(pi), \
+                mock.patch.object(transport, "_write"), \
+                mock.patch("cassio.transport.time.sleep"), \
+                mock.patch("cassio.transport._CaptureSession.wait"):
+            with self.assertRaisesRegex(RuntimeError, "no capture events"):
+                transport.capture("CAS1:TEST")
+
+        self.assertTrue(pi.stopped)
+        self.assertIn(("set_watchdog", 3, 0), pi.calls)
+        self.assertIn(("set_glitch_filter", 3, 0), pi.calls)
+
+
+class FakeCaptureTests(unittest.TestCase):
+    def test_capture_returns_copy_and_records_call(self) -> None:
+        transport = FakeTransport(ticks=(10, 20, 30))
+
+        ticks = transport.capture("CAS1:TEST", "B")
+
+        self.assertEqual(ticks, [10, 20, 30])
+        self.assertEqual(transport.capture_calls, [("CAS1:TEST", "B")])
+        ticks.append(40)
+        self.assertEqual(transport.capture("CAS1:TEST", "B"), [10, 20, 30])
+
+    def test_save_load_roundtrip_with_fake_transport(self) -> None:
+        blocks = golden_blocks()
+        durations = list(framing.frame(blocks))
+        ticks = [0, 1]
+        for duration in durations:
+            ticks.append(ticks[-1] + duration)
+        ticks.append(ticks[-1] + 500_000)
+
+        captured = FakeTransport(ticks=ticks).capture("CAS1:HI", "A")
+        normalized = durations_from_ticks(captured)
+        decoded = list(framing.unframe(normalized))
+        loader = FakeTransport()
+        loader.send(decoded)
+
+        self.assertEqual(normalized, durations + [500_000])
+        self.assertEqual(decoded, blocks)
+        self.assertEqual(loader.sent, [blocks])
+        self.assertEqual(loader.expected_s, loader.estimate(blocks))
+        self.assertIsNone(loader.actual_s)
 
 
 if __name__ == "__main__":
