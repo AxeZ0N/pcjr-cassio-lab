@@ -128,7 +128,7 @@ def _split_leader(halves: Iterator[int]) -> tuple[int, Iterator[int]]:
         if half == 0:
             return leader, chain((half,), halves)
         leader += 1
-    return leader, iter(())
+    return leader, halves
 
 
 def _wire_bytes(halves: Sequence[int]) -> bytes:
