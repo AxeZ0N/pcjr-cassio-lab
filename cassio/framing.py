@@ -14,7 +14,17 @@ from __future__ import annotations
 from collections.abc import Iterable, Iterator, Sequence
 from enum import IntEnum
 from functools import wraps
-from itertools import batched, chain, islice
+from itertools import chain, islice
+try:
+    from itertools import batched
+except ImportError:
+    def batched(iterable, n):
+        if n < 1:
+            raise ValueError("n must be at least one")
+        iterator = iter(iterable)
+        while batch := tuple(islice(iterator, n)):
+            yield batch
+
 import time
 
 from .blocks import PaddedBlock, WIRE_BYTES

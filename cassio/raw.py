@@ -14,7 +14,18 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
-from itertools import batched, pairwise
+from itertools import islice, pairwise
+
+try:
+    from itertools import batched
+except ImportError:
+    def batched(iterable, n):
+        if n < 1:
+            raise ValueError("n must be at least one")
+        iterator = iter(iterable)
+        while batch := tuple(islice(iterator, n)):
+            yield batch
+
 from typing import TextIO
 
 from .framing import (
