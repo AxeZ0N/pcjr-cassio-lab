@@ -279,7 +279,7 @@ PaddedBlock.wire   exactly 259 bytes: 0x16 + padded[256] + crc[2]
 - `PigpioTransport.capture` also enables pigpio's `set_glitch_filter` as a
   capture-time pruning layer. It is an optimization, not a replacement:
   software normalization still runs on every `.raw` input and is idempotent on
-  already-filtered ticks. Legacy `save.py` uses a 40 us filter, which is why
+  already-filtered ticks. Legacy `archive/save.py` uses a 40 us filter, which is why
   `test.raw.test` still contains 60 us pulses.
 - `Transport.capture()` returns actual captured ticks (`list[int]`), including
   baseline and closing idle samples for hardware captures. GPIO levels are used
@@ -393,7 +393,7 @@ estimate: PaddedBlocks -> frame -> sum(durations) / 1e6
     (`glitch_us`), set watchdog (`idle_ms`), record baseline tick, then register
     an `EITHER_EDGE` callback. Setup calls check nonzero rcs, and teardown
     always disables watchdog/filter and stops the client.
-  - Arming sequence mirrors `save.py`: setup -> sleep 0.5 s -> write
+  - Arming sequence mirrors `archive/save.py`: setup -> sleep 0.5 s -> write
     `SAVE "<name>", <mode>\n` -> sleep 0.5 s -> wait up to `timeout_s`.
   - Callback state machine: `syncing` waits for the first watchdog timeout
     (idle baseline) before any edge and fails loudly on a stray pre-idle edge;

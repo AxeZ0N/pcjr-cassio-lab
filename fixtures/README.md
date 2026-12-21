@@ -34,5 +34,5 @@ capture fixture yet.
 6. Fill the command, source program, and status in `MANIFEST.md`. Lock the
    fixture's gate in `ROADMAP.md` before starting the next fixture.
 
-`save.py` remains the frozen legacy capture reference; fresh captures use
+`archive/save.py` remains the frozen legacy capture reference; fresh captures use
 `PigpioTransport`. See `../ROADMAP.md` and `../cassio/PLAN.md` step 6.

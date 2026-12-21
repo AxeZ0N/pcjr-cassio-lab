@@ -4,7 +4,7 @@
 
 Done:
 - [x] Legacy golden path and live hardware validation: `hi.raw`, `hi.txt`,
-  `hi.hex`; `save.py` capture reference; load on the PCjr through `cassio`.
+  `hi.hex`; `archive/save.py` capture reference; load on the PCjr through `cassio`.
 - [x] Ground-floor foundations: module renames, `crc16`, logical/wire block
   types, `.hex`, unit suite.
 - [x] CasFile + clean `.txt`: `CasFile` blocks/text boundaries; `hi.txt` frozen
@@ -50,7 +50,7 @@ gate before the next.
 Each capture produces `.raw`, clean `.txt`, and `.hex` under
 `fixtures/<name>/` as `<name>.{raw,txt,hex}`, plus a row in
 `fixtures/MANIFEST.md` with the exact PCjr command and source program. Fresh fixtures use the validated transport/raw path: actual capture
-ticks from `PigpioTransport.capture` (`save.py` remains the frozen legacy
+ticks from `PigpioTransport.capture` (`archive/save.py` remains the frozen legacy
 capture reference for actual `.raw` evidence), normalized and unframed; the
 `cassio save` writes `.hex` by default and preserves actual `.raw` evidence
 with `--raw`.
@@ -98,21 +98,21 @@ annoying.
 - Text; one edge per line: `tick_us,level`.
 - `tick_us`: absolute integer microseconds, strictly increasing, file order.
 - No header. Carries a baseline sample first. Actual hardware captures
-  (`save.py`, `PigpioTransport.capture`) also append a closing idle sample
+  (`archive/save.py`, `PigpioTransport.capture`) also append a closing idle sample
   after watchdog completion; EOF or a trailing idle gap terminates the final
   block. Legacy `hi.raw` has baseline and edges with EOF termination and no
   closing sample.
 - `level` is redundant legacy file shape: `0` or `1`, ignored on read because
   cassette polarity has no meaning; written alternating from `0`. Ticks are the
   evidence.
-- Producers: legacy `save.py` (actual capture), `cassio save --raw` (actual
+- Producers: legacy `archive/save.py` (actual capture), `cassio save --raw` (actual
   ticks, canonical level), `cassio frame` (canonical synthetic).
 - For decoding, raw normalization drops the baseline-to-first-edge interval and
   prunes any pulse `< 150 us` by removing both bounding ticks and merging the
   neighboring intervals until stable.
 - `PigpioTransport.capture` can enable pigpio's `set_glitch_filter` as a
   capture-time pruning layer. Software normalization still runs on every `.raw`
-  file and is idempotent; legacy `save.py` uses a 40 us filter, so 60 us pulses
+  file and is idempotent; legacy `archive/save.py` uses a 40 us filter, so 60 us pulses
   remain in `test.raw.test`.
 
 ### `.txt` — golden canonical logical text
