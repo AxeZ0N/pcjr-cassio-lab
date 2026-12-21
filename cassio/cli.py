@@ -13,118 +13,71 @@ Commands are named for the file boundary they cross:
 
 The CLI owns file serialization; library functions return blocks, ticks, or
 durations, never formatted output that belongs to a command.
-
-Compatibility note: encode/decode below still use the legacy Block,
-parse_container, and .raw paths; load has migrated to PaddedBlock. All
-commands migrate to this matrix in the CLI step.
 """
 
 import argparse
 import sys
 
+from . import casfile
 from .blocks import PaddedBlock
-from .transport import Transport, FakeTransport, PigpioTransport
-
-from . import raw, framing, casfile
+from .transport import FakeTransport, PigpioTransport, Transport
 
 STDIN = "/dev/stdin"
 STDOUT = "/dev/stdout"
 
 
-def load_py(infile: str, transport: Transport) -> None:
-    """
-    Minimal .hex -> PaddedBlock -> transport.send path; full CLI composition
-    and output migration follow in the CLI step.
-    """
-    with open(infile, 'r') as f: lines = f.read().strip().splitlines()
+def _read_text(path: str) -> str:
+    if path == STDIN:
+        return sys.stdin.read()
+    with open(path, "r", encoding="ascii") as stream:
+        return stream.read()
 
-    tx_blocks = [PaddedBlock.from_hex(b) for b in lines]
+
+def _write_text(path: str, text: str) -> None:
+    if path == STDOUT:
+        sys.stdout.write(text)
+        return
+    with open(path, "w", encoding="ascii") as stream:
+        stream.write(text)
+
+
+def _parse_hex_blocks(text: str) -> list[PaddedBlock]:
+    return [PaddedBlock.from_hex(line) for line in text.splitlines()]
+
+
+def _render_hex(blocks: list[PaddedBlock]) -> str:
+    return "".join(f"{block.to_hex()}\n" for block in blocks)
+
+
+def load_py(infile: str, transport: Transport) -> None:
+    """Minimal .hex -> PaddedBlock -> transport.send path."""
+    tx_blocks = _parse_hex_blocks(_read_text(infile))
     transport.send(tx_blocks)
 
     if transport.actual_s is not None:
         print(f"Actual tx time: {transport.actual_s:.3f}", file=sys.stderr)
     else:
-        for i,b in enumerate(transport.sent[0]):
-            print(f"Block #{i}:\n{b.to_hex()}", file=sys.stderr)
+        for i, block in enumerate(transport.sent[0]):
+            print(f"Block #{i}:\n{block.to_hex()}", file=sys.stderr)
     print(f"Expected tx time: {transport.expected_s:.3f}", file=sys.stderr)
 
 
-def decode_py(infile: str, outfile: str, stop_after: str) -> None:
-    """
-    Legacy .raw -> .txt decode path; replaced by unframe + decode in the CLI
-    step.
-    """
-
-    with open(infile, 'r') as f:
-        edges = [
-                int(line.split(',')[0])
-                for line in f
-                ]
-
-    from itertools import pairwise
-    diffs = [(last-nxt) for nxt,last in pairwise(edges)]
-
-    header, data = raw.split_blocks(diffs)
-    print(f"Header: {len(header)}, Data: {len(data)}")
-    header_halves = framing.durations_to_bits(header)
-    header_bits = raw.half_bits_to_bits(header_halves)
-    print(f"Header: {len(header_bits)}")
-    h_pilot, h_data, h_trail = raw.sync_block(header_bits)
-
-    h_data = bytearray(int(h_data[:], 2).to_bytes(len(h_data[:]) // 8, 'big'))
-
-    hb = casfile.Header.from_bytes(h_data[1:18])
-    print(hb)
-
-    print("data")
-
-    data_halves = framing.durations_to_bits(data)
-    data_bits = raw.half_bits_to_bits(data_halves)
-    print(f"Data: {len(data_bits)}")
-    d_pilot, d_data, d_trail = raw.sync_block(data_bits)
-
-    d_data = bytearray(int(d_data[:], 2).to_bytes(len(d_data[:]) // 8, 'big'))
-
-    db = casfile.Record(d_data[1:],True)
-    print(db)
-
-    cas_file = casfile.CasFile(hb,[db,])
-    print(cas_file)
-    with open(outfile, 'w') as f:
-        f.write(render_container(cas_file))
-
-    """
-    input is .raw: 'tick, level\n' lines
-    to be useful, ticks need to be turned into diffs
-    the list of diffs can then be split into blocks by duration
-    Starting from the start, the first diff >= 0.45s and < idle is a block boundary
-    block boundaries get consumed, leaving only bit timings.
-    bit timings get read until the first '0' bit, which is consumed.
-    the same bit timing block is parsed backwards from the boundary until >= 30 '1' bits
-    Leaving only the 260 data bytes. 1 sync, 17 header, 239 padding, 2 crc.
-    via classify. Classify should return only 0 and 1, anything else is an error
-    the blocks of half bits are converted to blocks of bits
-    the blocks of bits are converted to blocks of hex
-    bits -> Block.parse
-
-    """
-
-
 def encode_py(infile: str, outfile: str) -> None:
-    """
-    Legacy .txt -> .hex path using parse_container and the temporary old block
-    encoder; migrates to CasFile and PaddedBlock in the CLI step.
-    """
-    from . import blocks
-    from .casfile import parse_container
+    """.txt -> CasFile -> logical blocks -> pad -> PaddedBlocks -> .hex."""
+    cas = casfile.CasFile.from_txt(_read_text(infile))
+    blocks = [block.pad() for block in cas.to_blocks()]
+    _write_text(outfile, _render_hex(blocks))
 
-    with open(infile, 'r') as f: lines = f.read()
 
-    casfile = parse_container(lines)
-    blocks_list = blocks.encode_blocks(casfile)
-    out = '\n'.join([b.render() for b in blocks_list]) + '\n'
-
-    with open(outfile, 'w') as f: f.write(out)
+def decode_py(infile: str, outfile: str) -> None:
+    """.hex -> PaddedBlocks -> unpad -> CasFile -> .txt."""
+    blocks = _parse_hex_blocks(_read_text(infile))
+    if not blocks:
+        raise ValueError("hex input must contain at least one block")
+    logical = [blocks[0].unpad_header()]
+    logical.extend(block.unpad_data() for block in blocks[1:])
+    cas = casfile.CasFile.from_blocks(logical)
+    _write_text(outfile, cas.to_txt())
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -138,18 +91,13 @@ def build_parser() -> argparse.ArgumentParser:
     tx_parser = argparse.ArgumentParser(add_help=False)
     tx_parser.add_argument("--fake", action="store_true", default=False)
 
-    decode_parser = argparse.ArgumentParser(add_help=False)
-    decode_parser.add_argument("--stop-after", default=None, type=str)
-
     commands.add_parser("encode", help="encode .txt -> .hex",
                         parents=[io_parser])
-    commands.add_parser("decode", help="decode legacy .raw -> .txt "
-                        "(CLI composition pending)",
-                        parents=[io_parser, decode_parser])
+    commands.add_parser("decode", help="decode .hex -> .txt",
+                        parents=[io_parser])
 
     commands.add_parser("load", help="load .hex -> PCjr",
                         parents=[io_parser, tx_parser])
-
 
     return parser
 
@@ -169,7 +117,7 @@ def main() -> None:
     if args.command == "encode":
         return encode_py(args.infile, args.outfile)
     elif args.command == "decode":
-        return decode_py(args.infile, args.outfile, args.stop_after)
+        return decode_py(args.infile, args.outfile)
     elif args.command == "load":
         transport: Transport = FakeTransport() if args.fake else PigpioTransport()
         return load_py(args.infile, transport)

@@ -105,13 +105,15 @@ print("Expected tx time: 6.853")
 PY
 cmp -s "$tmp/load.err" "$tmp/load.expected" || fail "fake load output differs"
 
-# Legacy CLI still reads the frozen legacy text until it migrates.
-python3 -m cassio encode -i hi.legacy.txt -o "$tmp/cli.hex"
-cmp -s "$tmp/cli.hex" hi.hex || fail "cassio CLI output differs from hi.hex"
+# Clean CLI encode/decode are exact inverses on the golden files.
+python3 -m cassio encode -i hi.txt -o "$tmp/cli.hex"
+cmp -s "$tmp/cli.hex" hi.hex || fail "cassio encode output differs from hi.hex"
+python3 -m cassio decode -i hi.hex -o "$tmp/cli.txt"
+cmp -s "$tmp/cli.txt" hi.txt || fail "cassio decode output differs from hi.txt"
 
 unit_out=$(python3 -m unittest discover -s cassio/tests -t . 2>&1) \
     || fail "unit tests failed"
-printf '%s\n' "$unit_out" | grep -Eq '^Ran 148 tests in [0-9.]+s$' \
+printf '%s\n' "$unit_out" | grep -Eq '^Ran 152 tests in [0-9.]+s$' \
     || fail "unexpected unit test count: $unit_out"
 last_line=$(printf '%s\n' "$unit_out" | tail -n 1)
 case "$last_line" in
@@ -119,4 +121,4 @@ case "$last_line" in
     *) fail "unit tests did not finish OK: $last_line" ;;
 esac
 
-echo "ok: legacy golden, hi.raw -> unframe -> hi.hex, clean hi.txt <-> hi.hex, frame/ticks round-trip, fake load; 148 tests OK"
+echo "ok: legacy golden, hi.raw -> unframe -> hi.hex, clean hi.txt <-> hi.hex, frame/ticks round-trip, fake load; 152 tests OK"
