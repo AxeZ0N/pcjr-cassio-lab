@@ -331,16 +331,27 @@ class CaptureSessionTests(unittest.TestCase):
         session.record(False, 50)
         self.assertEqual(session.ticks, [0, 20, 30])
 
-    def test_timeout_while_armed_completes_without_edges(self) -> None:
+    def test_timeout_while_armed_waits_for_first_edge(self) -> None:
         session = _CaptureSession()
         session.add_baseline(0)
         session.record(True, 10)
         session.record(True, 20)
+        session.record(True, 30)
 
-        self.assertEqual(session.state, "done")
+        self.assertEqual(session.state, "armed")
         self.assertEqual(session.ticks, [0])
         self.assertEqual(session.edge_count, 0)
-        session.wait(0.001)
+        with self.assertRaisesRegex(
+            TimeoutError, "timed out while armed after 0 edges"
+        ):
+            session.wait(0)
+
+        session.record(False, 40)
+        session.record(True, 50)
+        self.assertEqual(session.state, "done")
+        self.assertEqual(session.ticks, [0, 40])
+        self.assertEqual(session.edge_count, 1)
+        session.wait(0)
 
     def test_stray_signal_fails_loudly(self) -> None:
         session = _CaptureSession()
@@ -517,9 +528,30 @@ class PigpioCaptureTests(unittest.TestCase):
         self.assertIn(("set_glitch_filter", 3, 0), pi.calls)
         self.assertEqual(pi.calls[-1], ("stop",))
 
-    def test_capture_requires_at_least_one_edge(self) -> None:
+    def test_capture_ignores_extra_watchdog_timeouts_before_first_edge(self) -> None:
         pi = FakePi()
         transport = PigpioTransport()
+
+        def fake_write(payload: str) -> None:
+            pi.emit(TIMEOUT, 500)
+            pi.emit(TIMEOUT, 1000)
+            pi.emit(0, 1500)
+            pi.emit(1, 2000)
+            pi.emit(TIMEOUT, 2500)
+
+        with fake_pigpio(pi), \
+                mock.patch.object(transport, "_write", side_effect=fake_write), \
+                mock.patch("cassio.transport.time.sleep"):
+            ticks = transport.capture("CAS1:TEST")
+
+        self.assertEqual(ticks, [100, 1500, 2000, 9000])
+        self.assertTrue(pi.stopped)
+        self.assertIn(("set_watchdog", 3, 0), pi.calls)
+        self.assertIn(("set_glitch_filter", 3, 0), pi.calls)
+
+    def test_capture_timeout_with_no_edges_cleans_up(self) -> None:
+        pi = FakePi()
+        transport = PigpioTransport(timeout_s=0.001)
 
         def fake_write(payload: str) -> None:
             pi.emit(TIMEOUT, 500)
@@ -528,7 +560,9 @@ class PigpioCaptureTests(unittest.TestCase):
         with fake_pigpio(pi), \
                 mock.patch.object(transport, "_write", side_effect=fake_write), \
                 mock.patch("cassio.transport.time.sleep"):
-            with self.assertRaisesRegex(RuntimeError, "no capture events"):
+            with self.assertRaisesRegex(
+                TimeoutError, "timed out while armed after 0 edges"
+            ):
                 transport.capture("CAS1:TEST")
 
         self.assertTrue(pi.stopped)

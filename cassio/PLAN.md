@@ -397,7 +397,8 @@ estimate: PaddedBlocks -> frame -> sum(durations) / 1e6
     `SAVE "<name>", <mode>\n` -> sleep 0.5 s -> wait up to `timeout_s`.
   - Callback state machine: `syncing` waits for the first watchdog timeout
     (idle baseline) before any edge and fails loudly on a stray pre-idle edge;
-    `armed` accepts the first edge and enters `recording`; `recording` appends
+    `armed` accepts the first edge and enters `recording`, ignoring repeated
+    watchdog timeouts while waiting for the first edge; `recording` appends
     edges until watchdog timeout -> `done` (timeout event itself is not an
     edge). `wait` raises `TimeoutError` on timeout or `RuntimeError` on stray
     signal; a completed capture with zero edge ticks is also `RuntimeError`.

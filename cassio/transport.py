@@ -110,9 +110,7 @@ class _CaptureSession:
                 self._error = "Stray signal detected before idle baseline"
                 self._finish()
         elif self.state == "armed":
-            if timed_out:
-                self._finish()
-            else:
+            if not timed_out:
                 self.ticks.append(tick)
                 self.edge_count += 1
                 self.state = "recording"
