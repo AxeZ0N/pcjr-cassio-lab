@@ -17,6 +17,8 @@ fixtures/
 ```
 
 Fixture names: `empty`, `ascii`, `token`, `full`, `full+1`, `multi`.
+`fixtures/full-1/source.bas` is a 255-byte boundary probe variant, not a
+capture fixture yet.
 
 ## Capture path
 

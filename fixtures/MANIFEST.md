@@ -10,6 +10,6 @@ Source program means the exact PCjr BASIC program (stored alongside as
 | `empty` | zero data bytes | `SAVE "CAS1:EMPTY", A` | TBD | pending | — | — |
 | `ascii` | fresh ASCII reference | `SAVE "CAS1:ASCII", A` | TBD | pending | — | — |
 | `token` | tokenized BASIC, opaque bytes | `SAVE "CAS1:TOKEN"` | TBD | pending | — | — |
-| `full` | max one-block capacity: 256 data bytes | `SAVE "CAS1:FULL", A` | TBD | pending | — | — |
-| `full+1` | max +1: 257 data bytes, first overflow | `SAVE "CAS1:FULL1", A` | TBD | pending | — | — |
+| `full` | max one-block capacity: 256 data bytes | `SAVE "CAS1:FULL", A` | `source.bas` | pending | — | — |
+| `full+1` | max +1: 257 data bytes, first overflow | `SAVE "CAS1:FULL1", A` | `source.bas` | pending | — | — |
 | `multi` | larger than one block | `SAVE "CAS1:MULTI", A` | TBD | pending | — | — |
