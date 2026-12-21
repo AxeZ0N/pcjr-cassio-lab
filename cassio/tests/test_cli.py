@@ -7,6 +7,8 @@ from pathlib import Path
 from unittest import mock
 
 from cassio import cli, raw
+from cassio.framing import DecodeError
+from cassio.transport import FakeTransport
 
 ROOT = Path(__file__).resolve().parents[2]
 GOLDEN_HEX = (ROOT / "hi.hex").read_text(encoding="ascii")
@@ -91,6 +93,45 @@ class FrameUnframeCliTests(unittest.TestCase):
             infile.write_text("not,raw\n", encoding="ascii")
             with self.assertRaises(ValueError):
                 cli.unframe_py(str(infile), str(Path(directory, "out.hex")))
+
+
+class SaveCliTests(unittest.TestCase):
+    def test_save_golden_with_raw(self) -> None:
+        with (ROOT / "hi.raw").open(encoding="ascii") as stream:
+            ticks = raw.read_raw(stream)
+        transport = FakeTransport(ticks=ticks)
+
+        with tempfile.TemporaryDirectory() as directory:
+            outfile = Path(directory, "hi.hex")
+            raw_outfile = Path(directory, "hi.raw")
+            cli.save_py(
+                "CAS1:HI", str(outfile), transport, mode="B",
+                raw_outfile=str(raw_outfile),
+            )
+
+            self.assertEqual(outfile.read_text(encoding="ascii"), GOLDEN_HEX)
+            self.assertEqual(
+                raw_outfile.read_text(encoding="ascii"),
+                (ROOT / "hi.raw").read_text(encoding="ascii"),
+            )
+        self.assertEqual(transport.capture_calls, [("CAS1:HI", "B")])
+
+    def test_save_writes_raw_before_unframe_failure(self) -> None:
+        transport = FakeTransport(ticks=[0, 1, 1001])
+        with tempfile.TemporaryDirectory() as directory:
+            outfile = Path(directory, "bad.hex")
+            raw_outfile = Path(directory, "bad.raw")
+            with self.assertRaises(DecodeError):
+                cli.save_py(
+                    "CAS1:BAD", str(outfile), transport,
+                    raw_outfile=str(raw_outfile),
+                )
+
+            self.assertFalse(outfile.exists())
+            self.assertEqual(
+                raw_outfile.read_text(encoding="ascii"),
+                "0,0\n1,1\n1001,0\n",
+            )
 
 
 if __name__ == "__main__":

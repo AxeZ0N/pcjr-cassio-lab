@@ -110,6 +110,21 @@ def unframe_py(infile: str, outfile: str) -> None:
     _write_text(outfile, _render_hex(list(blocks)))
 
 
+def save_py(
+    name: str,
+    outfile: str,
+    transport: Transport,
+    mode: str = "A",
+    raw_outfile: str | None = None,
+) -> None:
+    """PCjr capture -> optional .raw evidence -> unframe -> .hex."""
+    ticks = transport.capture(name, mode)
+    if raw_outfile is not None:
+        _write_text(raw_outfile, _render_raw(ticks))
+    blocks = framing.unframe(raw.durations_from_ticks(ticks))
+    _write_text(outfile, _render_hex(list(blocks)))
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser()
     commands = parser.add_subparsers(dest="command", required=True)
@@ -130,6 +145,15 @@ def build_parser() -> argparse.ArgumentParser:
     commands.add_parser("unframe", help="unframe .raw -> .hex",
                         parents=[io_parser])
 
+    save_parser = argparse.ArgumentParser(add_help=False)
+    save_parser.add_argument("name")
+    save_parser.add_argument("-o", "--outfile", default=STDOUT)
+    save_parser.add_argument("--raw", dest="raw_outfile", default=None)
+    save_parser.add_argument("--mode", default="A")
+    save_parser.add_argument("--fake", action="store_true", default=False)
+
+    commands.add_parser("save", help="save PCjr -> .hex",
+                        parents=[save_parser])
     commands.add_parser("load", help="load .hex -> PCjr",
                         parents=[io_parser, tx_parser])
 
@@ -140,12 +164,14 @@ def main() -> None:
     parser = build_parser()
     args = parser.parse_args()
 
-    if args.infile == "-":
+    if getattr(args, "infile", None) == "-":
         args.infile = STDIN
-    if args.outfile == "-":
+    if getattr(args, "outfile", None) == "-":
         args.outfile = STDOUT
+    if getattr(args, "raw_outfile", None) == "-":
+        args.raw_outfile = STDOUT
 
-    if args.infile == STDIN and sys.stdin.isatty():
+    if getattr(args, "infile", None) == STDIN and sys.stdin.isatty():
         parser.error("no input file provided and nothing piped to stdin")
 
     if args.command == "encode":
@@ -156,6 +182,15 @@ def main() -> None:
         return frame_py(args.infile, args.outfile)
     elif args.command == "unframe":
         return unframe_py(args.infile, args.outfile)
+    elif args.command == "save":
+        transport = FakeTransport() if args.fake else PigpioTransport()
+        return save_py(
+            args.name,
+            args.outfile,
+            transport,
+            args.mode,
+            args.raw_outfile,
+        )
     elif args.command == "load":
         transport: Transport = FakeTransport() if args.fake else PigpioTransport()
         return load_py(args.infile, transport)
