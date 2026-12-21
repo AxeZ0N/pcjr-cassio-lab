@@ -59,6 +59,152 @@ capture boundary:
   gate correctly rejects it as a file even though framing decodes. Do not weaken
   that gate without fixture evidence.
 
+## Fresh fixture expectations
+
+These are the predictions to check against each capture before locking its
+gate. They are hypotheses until the hardware capture confirms them.
+
+`save --raw` boundary check: `save_py` writes captured ticks to `<name>.raw`
+before calling `unframe`, and writes `<name>.hex` only if `unframe` succeeds.
+The writer handles nested fixture paths (including `full+1`) as long as the
+fixture directory already exists. Every fixture below should therefore leave
+usable `.raw` evidence even when `unframe` or later `decode`/`encode` fails.
+
+Common expectations:
+
+- `.raw` preserves the captured ticks unchanged: baseline, edges, and closing
+  idle tick; levels are canonical alternating `0/1`. Normalization drops the
+  baseline interval, prunes pulses <150 us, and retains a trailing >=450 ms
+  idle gap harmlessly.
+- `unframe` yields one `PaddedBlock` per wire block (sync `0x16`, 256 padded
+  bytes, valid CRC). `save --raw` writes `.hex` if and only if this succeeds.
+- `decode` unpads block 0 as a header and every later block as data, then calls
+  `CasFile.from_blocks` and `CasFile.to_txt`.
+- `encode` calls `CasFile.from_txt`, `CasFile.to_blocks` (which constructs
+  `DataBlock`s), and pads.
+- `inspect` on `.hex` calls `unpad_header` for block 0 and `unpad_data` for each
+  data block, so it hits the same length/padding failures as `decode`.
+
+### `empty` — zero data bytes
+
+- **Expect:** header `name='EMPTY'`, type ASCII `0x40`, size `0x0000`; then
+  either one data block with length byte `0x01` and 255 zero padding bytes, or
+  no data block at all (capture decides whether BASIC emits an empty record).
+- **Failure modes:**
+  - Two blocks: `unpad_data` yields an empty `DataBlock`, then
+    `CasFile.from_blocks` raises `DataBlock cannot be empty`.
+  - One block (header only): `CasFile.from_blocks` raises
+    `CasFile must contain exactly 2 blocks`.
+  - Length byte `0x00`: `unpad_data` raises
+    `data length byte must be at least 1`.
+  - Re-encoding an empty `.txt`: `CasFile.from_txt` raises
+    `payload must not be empty`; `CasFile.to_txt` also rejects empty payloads.
+- **Gate:** FIX-01 needs a decision on whether an empty payload is a valid
+  record and how (or whether) `.txt` represents it.
+
+### `ascii` — fresh ASCII reference
+
+- **Expect:** header `name='ASCII'`, type ASCII `0x40`, size equal to payload
+  length, padding `0x01`; one data block with length byte `len+1`, ASCII
+  payload with CR line endings, and `0x00` padding. Two blocks total when the
+  payload fits one record.
+- **Failure modes:** none expected; this is the control fixture. If it fails,
+  likely causes are header size mismatch (`header size does not match
+  payload`), nonzero data padding (`data padding must be all 0x00`), payload
+  ending errors (`record data must be ASCII`, `record data must use CR line
+  endings`, `record data must end with CR`), or a capture/framing problem
+  (`DecodeError`).
+- **Expected gates:** clean `.txt` decodes, `encode` reproduces `.hex`, and
+  `frame`/`unframe` round-trips.
+
+### `token` — tokenized BASIC, opaque bytes
+
+- **Expect:** header `name='TOKEN'`, type BASIC `0x80`, size equal to tokenized
+  payload length, padding `0x01`; one data block with length byte `len+1`,
+  opaque tokenized bytes, `0x00` padding. Binary files are header plus one
+  data record.
+- **Failure modes:**
+  - `save --raw`, `unframe`, and `.hex` work and preserve bytes verbatim.
+  - `decode` to `.txt` fails in `CasFile.to_txt` with
+    `record data must be ASCII` when the token stream contains non-ASCII bytes
+    (or the CR-ending errors if it happens to decode as ASCII). `.txt` is not a
+    binary container; token needs `.cas`/`.bin` or an opaque artifact instead.
+  - `inspect .hex` works if `unpad_data` accepts the length/padding and prints
+    the payload bytes; `inspect .txt` does not apply.
+- **Note:** the fixture harness currently expects `<name>.txt` for every
+  fixture; token's `.txt` slice does not apply and should be exempted or
+  represented by a binary artifact.
+
+### `full` — max one-block capacity: 256 data bytes
+
+- **Expect:** header `name='FULL'`, type ASCII `0x40`, size `0x0100` (256),
+  padding `0x01`; one data block carrying 256 payload bytes. The decisive
+  evidence is padded byte 0: current `len+1` needs 257, which does not fit in
+  one byte, so the PCjr must either use a special count value (`0x00`/wrapped
+  `0x01`) or split the payload. Record which outcome the capture shows.
+- **Failure modes:**
+  - `save --raw` writes `.raw` and `.hex` regardless; `unframe` does not parse
+    the length byte.
+  - `decode`:
+    - byte 0 `0x00` -> `unpad_data` raises
+      `data length byte must be at least 1`;
+    - byte 0 `0x01` -> payload size 0 and the remaining payload bytes are
+      treated as padding -> `data padding must be all 0x00` unless they are
+      zero;
+    - byte 0 `0xff` -> payload 254; the 256th payload byte is treated as
+      padding, giving `data padding must be all 0x00` or
+      `header size does not match payload`;
+    - two data blocks -> `CasFile.from_blocks` raises
+      `CasFile must contain exactly 2 blocks` once `unpad_data` accepts them.
+  - `encode`: a 256-byte `.txt` payload passes `CasFile.from_txt` but
+    `CasFile.to_blocks` constructs `DataBlock` and raises
+    `data payload is 256 bytes, max is 254`.
+  - `inspect .hex` hits the same `unpad_data` failure.
+- **Gates:** FIX-02, HDR-04, ENC-01; `MAX_DATA_BYTES = 254` and the `len+1`
+  rule are disproved or need a 256-byte special case.
+
+### `full+1` — 257 data bytes, first overflow
+
+- **Expect:** header `name='FULL1'`, type ASCII `0x40`, size `0x0101` (257);
+  two data blocks separated by a gap >=450 ms: first holds 256 bytes (non-final
+  record marker likely `0x00`), second holds 1 byte with length byte `0x02`.
+  Three wire blocks total and one gap in `.raw`.
+- **Failure modes:**
+  - `save --raw`: writes `.raw` and 3-line `.hex` when the gap splits. If the
+    actual gap is below 450 ms, `_segments` fails to split and `unframe` raises
+    `DecodeError` (mixed pair / truncated / unknown half / trailer); `.raw` is
+    still saved, `.hex` is not.
+  - `decode`: the first data block's `0x00` byte raises
+    `data length byte must be at least 1`; if both blocks pass `unpad_data`,
+    `CasFile.from_blocks` raises `CasFile must contain exactly 2 blocks` or
+    `header size does not match payload`.
+  - `encode`: 257-byte `.txt` payload raises
+    `data payload is 257 bytes, max is 254`; `.txt` has no syntax for chained
+    records.
+  - `inspect .hex` hits the same `unpad_data` failure.
+- **Gates:** FIX-03, HDR-04, ENC-01, CAS-01.
+
+### `multi` — larger than one block
+
+- **Expect:** header `name='MULTI'`, type ASCII `0x40`, size equal to total
+  payload (>257); N data blocks, each 256 bytes except the final remainder;
+  non-final records carry byte 0 `0x00` ("more follows"), final record carries
+  remainder+1; `0x00` padding; a >=450 ms gap between every adjacent pair.
+  `.raw` shows N-1 gaps.
+- **Failure modes:**
+  - `save --raw`/`unframe`: if any gap is below 450000 us, segmentation fails
+    and `unframe` raises `DecodeError` (no `.hex`; `.raw` still saved). This is
+    the RAW-02 gap evidence.
+  - `decode`: first non-final data block byte `0x00` raises
+    `data length byte must be at least 1`; otherwise
+    `CasFile.from_blocks` raises `CasFile must contain exactly 2 blocks`, and
+    the header size covers all records so single-record comparison raises
+    `header size does not match payload`.
+  - `encode`: `CasFile` is single-record and `.txt` has one payload section;
+    chaining is unrepresentable, and >254 bytes hits the `DataBlock` limit.
+  - `inspect .hex` hits the same `unpad_data` failure.
+- **Gates:** FIX-04, RAW-02, CAS-01.
+
 ## Module layout
 
 ```text
