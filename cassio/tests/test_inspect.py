@@ -35,9 +35,36 @@ class InspectTests(unittest.TestCase):
         self.assertIn("  b'1 PRINT \"Hello!\"\\r'\n", text)
 
     def test_raw_view(self) -> None:
-        text = inspect.render(GOLDEN_RAW, "raw")
-        self.assertTrue(text.startswith("raw capture\nticks: 16608\n"))
-        self.assertIn("block gaps: 1\n", text)
+        self.assertEqual(
+            inspect.render(GOLDEN_RAW, "raw"),
+            "raw capture\n"
+            "ticks: 16608\n"
+            "first tick: 0\n"
+            "last tick: 6829928\n"
+            "normalized durations: 16606\n"
+            "zero halves (150..350 us): count 7612, 209..290 us, avg 248.1 us\n"
+            "one halves (400..600 us): count 8993, 455..535 us, avg 496.2 us\n"
+            "block gaps (>=450000 us): count 1, 479181 us\n"
+            "other durations: count 0\n",
+        )
+
+    def test_raw_view_classifies_other_durations(self) -> None:
+        ticks = [0, 1000, 1250, 1750, 1950, 2320, 452320]
+        text = "".join(
+            f"{tick},{index % 2}\n" for index, tick in enumerate(ticks)
+        )
+        self.assertEqual(
+            inspect.render(text, "raw"),
+            "raw capture\n"
+            "ticks: 7\n"
+            "first tick: 0\n"
+            "last tick: 452320\n"
+            "normalized durations: 5\n"
+            "zero halves (150..350 us): count 2, 200..250 us, avg 225.0 us\n"
+            "one halves (400..600 us): count 1, 500 us, avg 500.0 us\n"
+            "block gaps (>=450000 us): count 1, 450000 us\n"
+            "other durations: count 1, 370 us, avg 370.0 us\n",
+        )
 
     def test_sniffs_unknown_paths(self) -> None:
         for text, expected in (

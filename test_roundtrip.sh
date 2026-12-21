@@ -119,12 +119,13 @@ grep -q "hex wire blocks: 2" "$tmp/inspect.hex" || fail "inspect hi.hex summary 
 grep -q "type: ASCII (0x40)" "$tmp/inspect.hex" || fail "inspect hi.hex header missing"
 python3 -m cassio inspect -i hi.txt | grep -q "clean CasFile text" \
     || fail "inspect hi.txt output differs"
-python3 -m cassio inspect -i hi.raw | grep -q "block gaps: 1" \
+python3 -m cassio inspect -i hi.raw \
+    | grep -Fq "zero halves (150..350 us): count 7612, 209..290 us, avg 248.1 us" \
     || fail "inspect hi.raw output differs"
 
 unit_out=$(python3 -m unittest discover -s cassio/tests -t . 2>&1) \
     || fail "unit tests failed"
-printf '%s\n' "$unit_out" | grep -Eq '^Ran 168 tests in [0-9.]+s$' \
+printf '%s\n' "$unit_out" | grep -Eq '^Ran 169 tests in [0-9.]+s$' \
     || fail "unexpected unit test count: $unit_out"
 last_line=$(printf '%s\n' "$unit_out" | tail -n 1)
 case "$last_line" in
@@ -132,4 +133,4 @@ case "$last_line" in
     *) fail "unit tests did not finish OK: $last_line" ;;
 esac
 
-echo "ok: hi.raw -> unframe -> hi.hex, clean hi.txt <-> hi.hex, frame/ticks round-trip, CLI matrix, fake load; 168 tests OK"
+echo "ok: hi.raw -> unframe -> hi.hex, clean hi.txt <-> hi.hex, frame/ticks round-trip, CLI matrix, fake load; 169 tests OK"

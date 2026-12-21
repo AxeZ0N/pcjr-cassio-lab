@@ -45,10 +45,75 @@ def _header_lines(header: casfile.Header) -> list[str]:
     ]
 
 
+def _duration_span(values: list[int]) -> str:
+    low, high = min(values), max(values)
+    if low == high:
+        return f"{low} us"
+    return f"{low}..{high} us"
+
+
+def _duration_average(values: list[int]) -> str:
+    return f"{sum(values) / len(values):.1f} us"
+
+
+def _pulse_line(
+    label: str, limits: tuple[int, int], values: list[int]
+) -> str:
+    low, high = limits
+    prefix = f"{label} ({low}..{high} us)"
+    if not values:
+        return f"{prefix}: count 0"
+    return (
+        f"{prefix}: count {len(values)}, {_duration_span(values)}, "
+        f"avg {_duration_average(values)}"
+    )
+
+
+def _gap_line(values: list[int]) -> str:
+    prefix = f"block gaps (>={framing.BLOCK_GAP_US} us)"
+    if not values:
+        return f"{prefix}: count 0"
+    return f"{prefix}: count {len(values)}, {_duration_span(values)}"
+
+
+def _other_line(values: list[int]) -> str:
+    if not values:
+        return "other durations: count 0"
+    return (
+        f"other durations: count {len(values)}, {_duration_span(values)}, "
+        f"avg {_duration_average(values)}"
+    )
+
+
+def _in_range(duration: int, limits: tuple[int, int]) -> bool:
+    return limits[0] <= duration <= limits[1]
+
+
 def _inspect_raw(text: str) -> list[str]:
     ticks = raw.read_raw(io.StringIO(text))
     durations = raw.durations_from_ticks(ticks)
-    gaps = sum(duration >= framing.BLOCK_GAP_US for duration in durations)
+    zeros = [
+        duration
+        for duration in durations
+        if _in_range(duration, framing.BIT_0_RANGE)
+    ]
+    ones = [
+        duration
+        for duration in durations
+        if _in_range(duration, framing.BIT_1_RANGE)
+    ]
+    gaps = [
+        duration for duration in durations if duration >= framing.BLOCK_GAP_US
+    ]
+    other = [
+        duration
+        for duration in durations
+        if not (
+            _in_range(duration, framing.BIT_0_RANGE)
+            or _in_range(duration, framing.BIT_1_RANGE)
+            or duration >= framing.BLOCK_GAP_US
+        )
+    ]
     lines = [
         "raw capture",
         f"ticks: {len(ticks)}",
@@ -57,9 +122,10 @@ def _inspect_raw(text: str) -> list[str]:
         lines.append(f"first tick: {ticks[0]}")
         lines.append(f"last tick: {ticks[-1]}")
     lines.append(f"normalized durations: {len(durations)}")
-    lines.append(f"block gaps: {gaps}")
-    if durations:
-        lines.append(f"duration range: {min(durations)}..{max(durations)} us")
+    lines.append(_pulse_line("zero halves", framing.BIT_0_RANGE, zeros))
+    lines.append(_pulse_line("one halves", framing.BIT_1_RANGE, ones))
+    lines.append(_gap_line(gaps))
+    lines.append(_other_line(other))
     return lines
 
 
