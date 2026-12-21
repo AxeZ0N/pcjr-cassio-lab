@@ -16,9 +16,10 @@ durations, never formatted output that belongs to a command.
 """
 
 import argparse
+import io
 import sys
 
-from . import casfile
+from . import casfile, framing, raw
 from .blocks import PaddedBlock
 from .transport import FakeTransport, PigpioTransport, Transport
 
@@ -47,6 +48,19 @@ def _parse_hex_blocks(text: str) -> list[PaddedBlock]:
 
 def _render_hex(blocks: list[PaddedBlock]) -> str:
     return "".join(f"{block.to_hex()}\n" for block in blocks)
+
+
+def _read_ticks(path: str) -> list[int]:
+    if path == STDIN:
+        return raw.read_raw(sys.stdin)
+    with open(path, "r", encoding="ascii") as stream:
+        return raw.read_raw(stream)
+
+
+def _render_raw(ticks: list[int]) -> str:
+    stream = io.StringIO()
+    raw.write_raw(ticks, stream)
+    return stream.getvalue()
 
 
 def load_py(infile: str, transport: Transport) -> None:
@@ -80,6 +94,22 @@ def decode_py(infile: str, outfile: str) -> None:
     _write_text(outfile, cas.to_txt())
 
 
+def frame_py(infile: str, outfile: str) -> None:
+    """.hex -> PaddedBlocks -> frame -> canonical .raw ticks."""
+    blocks = _parse_hex_blocks(_read_text(infile))
+    ticks = [0, 1]
+    for duration in framing.frame(blocks):
+        ticks.append(ticks[-1] + duration)
+    _write_text(outfile, _render_raw(ticks))
+
+
+def unframe_py(infile: str, outfile: str) -> None:
+    """.raw -> ticks -> durations -> unframe -> PaddedBlocks -> .hex."""
+    ticks = _read_ticks(infile)
+    blocks = framing.unframe(raw.durations_from_ticks(ticks))
+    _write_text(outfile, _render_hex(list(blocks)))
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser()
     commands = parser.add_subparsers(dest="command", required=True)
@@ -94,6 +124,10 @@ def build_parser() -> argparse.ArgumentParser:
     commands.add_parser("encode", help="encode .txt -> .hex",
                         parents=[io_parser])
     commands.add_parser("decode", help="decode .hex -> .txt",
+                        parents=[io_parser])
+    commands.add_parser("frame", help="frame .hex -> .raw",
+                        parents=[io_parser])
+    commands.add_parser("unframe", help="unframe .raw -> .hex",
                         parents=[io_parser])
 
     commands.add_parser("load", help="load .hex -> PCjr",
@@ -118,6 +152,10 @@ def main() -> None:
         return encode_py(args.infile, args.outfile)
     elif args.command == "decode":
         return decode_py(args.infile, args.outfile)
+    elif args.command == "frame":
+        return frame_py(args.infile, args.outfile)
+    elif args.command == "unframe":
+        return unframe_py(args.infile, args.outfile)
     elif args.command == "load":
         transport: Transport = FakeTransport() if args.fake else PigpioTransport()
         return load_py(args.infile, transport)
