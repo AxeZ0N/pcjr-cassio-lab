@@ -18,7 +18,7 @@ from cassio.transport import (
     _pulse_specs,
 )
 
-HEX_PATH = Path(__file__).resolve().parents[2] / "hi.hex"
+HEX_PATH = Path(__file__).resolve().parents[2] / "golden" / "hi.hex"
 TIMEOUT = 24
 
 

@@ -4,9 +4,10 @@ from pathlib import Path
 from cassio import inspect
 
 ROOT = Path(__file__).resolve().parents[2]
-GOLDEN_HEX = (ROOT / "hi.hex").read_text(encoding="ascii")
-GOLDEN_TXT = (ROOT / "hi.txt").read_text(encoding="ascii")
-GOLDEN_RAW = (ROOT / "hi.raw").read_text(encoding="ascii")
+GOLDEN = ROOT / "golden"
+GOLDEN_HEX = (GOLDEN / "hi.hex").read_text(encoding="ascii")
+GOLDEN_TXT = (GOLDEN / "hi.txt").read_text(encoding="ascii")
+GOLDEN_RAW = (GOLDEN / "hi.raw").read_text(encoding="ascii")
 
 
 class InspectTests(unittest.TestCase):

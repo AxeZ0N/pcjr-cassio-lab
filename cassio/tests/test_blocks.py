@@ -14,7 +14,7 @@ from cassio.blocks import (
 from cassio.crc import crc16
 
 
-HEX_PATH = Path(__file__).resolve().parents[2] / "hi.hex"
+HEX_PATH = Path(__file__).resolve().parents[2] / "golden" / "hi.hex"
 GOLDEN_HEADER = bytes.fromhex("a548492020202020204011006000fc1200")
 GOLDEN_DATA = b'1 PRINT "Hello!"\r'
 

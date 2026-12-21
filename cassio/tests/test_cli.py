@@ -11,23 +11,24 @@ from cassio.framing import DecodeError
 from cassio.transport import FakeTransport
 
 ROOT = Path(__file__).resolve().parents[2]
-GOLDEN_HEX = (ROOT / "hi.hex").read_text(encoding="ascii")
-GOLDEN_TXT = (ROOT / "hi.txt").read_text(encoding="ascii")
-LEGACY_TXT = (ROOT / "hi.legacy.txt").read_text(encoding="ascii")
+GOLDEN = ROOT / "golden"
+GOLDEN_HEX = (GOLDEN / "hi.hex").read_text(encoding="ascii")
+GOLDEN_TXT = (GOLDEN / "hi.txt").read_text(encoding="ascii")
+LEGACY_TXT = (GOLDEN / "hi.legacy.txt").read_text(encoding="ascii")
 
 
 class EncodeDecodeCliTests(unittest.TestCase):
     def test_encode_golden(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             outfile = Path(directory, "hi.hex")
-            cli.encode_py(str(ROOT / "hi.txt"), str(outfile))
+            cli.encode_py(str(GOLDEN / "hi.txt"), str(outfile))
 
             self.assertEqual(outfile.read_text(encoding="ascii"), GOLDEN_HEX)
 
     def test_decode_golden(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             outfile = Path(directory, "hi.txt")
-            cli.decode_py(str(ROOT / "hi.hex"), str(outfile))
+            cli.decode_py(str(GOLDEN / "hi.hex"), str(outfile))
 
             self.assertEqual(outfile.read_text(encoding="ascii"), GOLDEN_TXT)
 
@@ -58,7 +59,7 @@ class FrameUnframeCliTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             raw_path = Path(directory, "hi.raw")
             out_path = Path(directory, "roundtrip.hex")
-            cli.frame_py(str(ROOT / "hi.hex"), str(raw_path))
+            cli.frame_py(str(GOLDEN / "hi.hex"), str(raw_path))
 
             with raw_path.open(encoding="ascii") as stream:
                 ticks = raw.read_raw(stream)
@@ -70,7 +71,7 @@ class FrameUnframeCliTests(unittest.TestCase):
     def test_unframe_golden_hi_raw(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             outfile = Path(directory, "hi.hex")
-            cli.unframe_py(str(ROOT / "hi.raw"), str(outfile))
+            cli.unframe_py(str(GOLDEN / "hi.raw"), str(outfile))
 
             self.assertEqual(outfile.read_text(encoding="ascii"), GOLDEN_HEX)
 
@@ -97,7 +98,7 @@ class FrameUnframeCliTests(unittest.TestCase):
 
 class SaveCliTests(unittest.TestCase):
     def test_save_golden_with_raw(self) -> None:
-        with (ROOT / "hi.raw").open(encoding="ascii") as stream:
+        with (GOLDEN / "hi.raw").open(encoding="ascii") as stream:
             ticks = raw.read_raw(stream)
         transport = FakeTransport(ticks=ticks)
 
@@ -112,7 +113,7 @@ class SaveCliTests(unittest.TestCase):
             self.assertEqual(outfile.read_text(encoding="ascii"), GOLDEN_HEX)
             self.assertEqual(
                 raw_outfile.read_text(encoding="ascii"),
-                (ROOT / "hi.raw").read_text(encoding="ascii"),
+                (GOLDEN / "hi.raw").read_text(encoding="ascii"),
             )
         self.assertEqual(transport.capture_calls, [("CAS1:HI", "B")])
 
@@ -134,7 +135,7 @@ class SaveCliTests(unittest.TestCase):
             )
 
     def test_main_save_wires_options(self) -> None:
-        with (ROOT / "hi.raw").open(encoding="ascii") as stream:
+        with (GOLDEN / "hi.raw").open(encoding="ascii") as stream:
             ticks = raw.read_raw(stream)
         transport = FakeTransport(ticks=ticks)
         with tempfile.TemporaryDirectory() as directory:
@@ -161,7 +162,7 @@ class InspectCliTests(unittest.TestCase):
     def test_inspect_writes_outfile(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             outfile = Path(directory, "view.txt")
-            cli.inspect_py(str(ROOT / "hi.hex"), str(outfile))
+            cli.inspect_py(str(GOLDEN / "hi.hex"), str(outfile))
 
             text = outfile.read_text(encoding="ascii")
             self.assertIn("hex wire blocks: 2\n", text)
@@ -170,7 +171,7 @@ class InspectCliTests(unittest.TestCase):
         for text, expected in (
             (GOLDEN_HEX, "hex wire blocks: 2"),
             (GOLDEN_TXT, "clean CasFile text"),
-            ((ROOT / "hi.raw").read_text(encoding="ascii"), "raw capture"),
+            ((GOLDEN / "hi.raw").read_text(encoding="ascii"), "raw capture"),
         ):
             out = io.StringIO()
             with mock.patch.object(sys, "stdin", io.StringIO(text)), \

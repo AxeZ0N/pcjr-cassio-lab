@@ -1,7 +1,7 @@
 # Archived legacy helpers
 
 These standalone single-block scripts were the original workflow before the
-`cassio` package. They are kept for the frozen `hi.raw` capture reference and
+`cassio` package. They are kept for the frozen `golden/hi.raw` capture reference and
 historical comparison, not as the active interface.
 
 Active commands live in `cassio` (`python3 -m cassio ...`); see

@@ -8,8 +8,8 @@
   - `capture.py` -> `raw.py`
   - `container.py` -> `casfile.py`
   - `blocks.py`, `crc.py`, `transport.py`, `cli.py` stay.
-- Legacy text output is frozen as `hi.legacy.txt`; `hi.txt` is regenerated clean.
-- `hi.raw` and `hi.hex` stay byte-identical.
+- Legacy text output is frozen as `golden/hi.legacy.txt`; `golden/hi.txt` is regenerated clean.
+- `golden/hi.raw` and `golden/hi.hex` stay byte-identical.
 - Internal representation is bytes. No `Edge`, `Symbol`, bit-string pipeline, or
   `FramedBlock` wrapper is added to the new paths. Legacy `Edge`, `Symbol`,
   `Block`, and old raw/CLI helpers remain only until CLI composition deletes
@@ -35,7 +35,7 @@
 
 ## Final check against the capture evidence
 
-`hi.raw` confirms:
+`golden/hi.raw` confirms:
 
 - First interval (466 us) is baseline, not a symbol; raw normalization drops it
   when deriving durations. File read/write preserves the tick evidence.
@@ -45,7 +45,7 @@
 - Gap is 479181 us; EOF after the final 460 us half terminates the last block.
 - Strict unframe yields two blocks with sync `0x16` and CRCs `318e`, `64bb`.
 
-Fresh capture `test.raw.test` confirms one issue that must be handled at the
+Fresh capture `golden/test.raw.test` confirms one issue that must be handled at the
 capture boundary:
 
 - It has two 60 us pulses at block ends (one before the gap, one at EOF).
@@ -54,7 +54,7 @@ capture boundary:
   by removing both bounding ticks and merging the surrounding intervals; repeat
   until stable. Preserve the initial baseline tick. Apply the same rule to
   hardware capture before durations/blocks are produced.
-- `hi.raw` has no sub-150 us pulses, so its read/write roundtrip is unchanged.
+- `golden/hi.raw` has no sub-150 us pulses, so its read/write roundtrip is unchanged.
 - The fresh capture's header size field is 0; the existing `CasFile` header-size
   gate correctly rejects it as a file even though framing decodes. Do not weaken
   that gate without fixture evidence.
@@ -249,7 +249,7 @@ PaddedBlock.wire   exactly 259 bytes: 0x16 + padded[256] + crc[2]
 - `PaddedBlock.unpad_data()`: validates length byte and all trailing `0x00`.
 - `PaddedBlock` validates length, sync byte `0x16`, and CRC over the 256 padded
   data bytes.
-- `PaddedBlock.from_hex()` / `.to_hex()`: exact `0 0x16 ...` form; `hi.hex`
+- `PaddedBlock.from_hex()` / `.to_hex()`: exact `0 0x16 ...` form; `golden/hi.hex`
   roundtrips byte-identically.
 - `crc16(data[256]) -> bytes[2]`, complemented big-endian.
 - Empty payload is representable at block layer; `CasFile` gates until proven.
@@ -263,11 +263,11 @@ PaddedBlock.wire   exactly 259 bytes: 0x16 + padded[256] + crc[2]
 - `read_raw(stream) -> list[int]`: validate lines and return edge ticks in file
   order, preserving exactly the samples present (baseline and closing idle
   samples when captured). `write_raw` emits exactly the ticks given.
-- `hi.raw` is a legacy golden with a baseline sample and edges, but no separate
+- `golden/hi.raw` is a legacy golden with a baseline sample and edges, but no separate
   closing idle sample; EOF terminates its final block. Fresh
   `PigpioTransport.capture` results include both baseline and closing samples.
 - `write_raw(ticks, stream) -> None`: emit `tick,level` lines with levels
-  alternating from `0`. `write_raw(read_raw(hi.raw))` reproduces `hi.raw`
+  alternating from `0`. `write_raw(read_raw(golden/hi.raw))` reproduces `golden/hi.raw`
   byte-for-byte; actual captures normalize polarity only, never ticks.
 - `durations_from_ticks(ticks) -> list[int]`: drop the baseline-to-first-edge
   interval, prune any pulse narrower than `MIN_HALF_US` by removing both
@@ -280,7 +280,7 @@ PaddedBlock.wire   exactly 259 bytes: 0x16 + padded[256] + crc[2]
   capture-time pruning layer. It is an optimization, not a replacement:
   software normalization still runs on every `.raw` input and is idempotent on
   already-filtered ticks. Legacy `archive/save.py` uses a 40 us filter, which is why
-  `test.raw.test` still contains 60 us pulses.
+  `golden/test.raw.test` still contains 60 us pulses.
 - `Transport.capture()` returns actual captured ticks (`list[int]`), including
   baseline and closing idle samples for hardware captures. GPIO levels are used
   only to recognize timeout events and are otherwise discarded.
@@ -336,9 +336,9 @@ PaddedBlock.wire   exactly 259 bytes: 0x16 + padded[256] + crc[2]
   payload. No header CRC line.
 - `CasFile.from_txt(text) -> CasFile`: validates LF-only, 7 header lines, header
   size, and payload LF -> CR translation.
-- Clean `hi.txt` is generated from `hi.hex` via `PaddedBlock` -> unpad ->
-  `CasFile`, then independently confirmed from `hi.raw`.
-- Current `hi.txt` is copied to `hi.legacy.txt` before regeneration.
+- Clean `golden/hi.txt` is generated from `golden/hi.hex` via `PaddedBlock` -> unpad ->
+  `CasFile`, then independently confirmed from `golden/hi.raw`.
+- Current `golden/hi.txt` is copied to `golden/hi.legacy.txt` before regeneration.
 - Clean `.txt` is canonical ASCII line-ending text, not a general binary
   container; tokenized/binary storage waits for `.cas`/`.bin` evidence.
 - `.txt` is the byte-faithful logical container; `inspect` is the translated
@@ -416,14 +416,14 @@ estimate: PaddedBlocks -> frame -> sum(durations) / 1e6
    `container.py -> casfile.py`; update imports, `__init__.py`, README; carry
    this plan file. Keep `test_roundtrip.sh` green.
 2. **CRC + blocks.** Implement `crc16`, block types, pad/unpad, `.hex`; assert
-   `hi.hex` parses/renders byte-identically. Add `cassio/tests/test_crc.py`,
+   `golden/hi.hex` parses/renders byte-identically. Add `cassio/tests/test_crc.py`,
    `cassio/tests/test_blocks.py`.
-3. **CasFile + clean `.txt`.** Freeze `hi.legacy.txt`; regenerate clean
-   `hi.txt` from `hi.hex`; update `test_roundtrip.sh`; add
+3. **CasFile + clean `.txt`.** Freeze `golden/hi.legacy.txt`; regenerate clean
+   `golden/hi.txt` from `golden/hi.hex`; update `test_roundtrip.sh`; add
    `cassio/tests/test_casfile.py`.
 4. **Raw + unframe.** Implement tick-only `.raw` I/O, normalization (glitch
-   pruning and baseline drop), and `framing.unframe`; assert `hi.raw` yields the
-   two `PaddedBlock`s matching `hi.hex`; add `cassio/tests/test_raw.py`,
+   pruning and baseline drop), and `framing.unframe`; assert `golden/hi.raw` yields the
+   two `PaddedBlock`s matching `golden/hi.hex`; add `cassio/tests/test_raw.py`,
    `cassio/tests/test_framing.py`.
 5. **Frame + transport.** Implement framing phase helpers, `bits_to_durations`,
    and `frame`; rework `Transport`/`PigpioTransport` send and `estimate` around

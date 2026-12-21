@@ -4,7 +4,7 @@ from pathlib import Path
 from cassio.crc import crc16
 
 
-HEX_PATH = Path(__file__).resolve().parents[2] / "hi.hex"
+HEX_PATH = Path(__file__).resolve().parents[2] / "golden" / "hi.hex"
 
 
 def golden_lines() -> list[str]:

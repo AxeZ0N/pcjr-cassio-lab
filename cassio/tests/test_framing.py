@@ -5,8 +5,8 @@ from cassio import framing, raw
 from cassio.blocks import PaddedBlock
 from cassio.framing import BIT_0_US, BIT_1_US, BLOCK_GAP_US, DecodeError
 
-HEX_PATH = Path(__file__).resolve().parents[2] / "hi.hex"
-RAW_PATH = Path(__file__).resolve().parents[2] / "hi.raw"
+HEX_PATH = Path(__file__).resolve().parents[2] / "golden" / "hi.hex"
+RAW_PATH = Path(__file__).resolve().parents[2] / "golden" / "hi.raw"
 
 
 def golden_blocks() -> list[PaddedBlock]:

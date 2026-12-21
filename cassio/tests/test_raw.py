@@ -4,7 +4,7 @@ from pathlib import Path
 
 from cassio.raw import durations_from_ticks, read_raw, write_raw
 
-RAW_PATH = Path(__file__).resolve().parents[2] / "hi.raw"
+RAW_PATH = Path(__file__).resolve().parents[2] / "golden" / "hi.raw"
 
 
 def golden_text() -> str:
