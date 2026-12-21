@@ -2,7 +2,7 @@ import io
 import sys
 import tempfile
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest import mock
 
@@ -177,6 +177,48 @@ class InspectCliTests(unittest.TestCase):
                     redirect_stdout(out):
                 cli.inspect_py(cli.STDIN, cli.STDOUT)
             self.assertIn(expected, out.getvalue())
+
+
+
+class ParserTests(unittest.TestCase):
+    def parse(self, argv: list[str]):
+        return cli.build_parser().parse_args(argv)
+
+    def parse_error(self, argv: list[str]) -> None:
+        with self.assertRaises(SystemExit), redirect_stderr(io.StringIO()):
+            self.parse(argv)
+
+    def test_file_commands_have_input_and_output(self) -> None:
+        for command in ("encode", "decode", "frame", "unframe", "inspect"):
+            with self.subTest(command=command):
+                args = self.parse([command, "-i", "in", "-o", "out"])
+                self.assertEqual((args.infile, args.outfile), ("in", "out"))
+                self.assertFalse(hasattr(args, "fake"))
+
+    def test_save_options(self) -> None:
+        args = self.parse([
+            "save", "CAS1:HI",
+            "-o", "out.hex",
+            "--raw", "out.raw",
+            "--mode", "B",
+        ])
+        self.assertEqual(args.name, "CAS1:HI")
+        self.assertEqual(args.outfile, "out.hex")
+        self.assertEqual(args.raw_outfile, "out.raw")
+        self.assertEqual(args.mode, "B")
+        self.assertFalse(hasattr(args, "fake"))
+
+    def test_load_options(self) -> None:
+        args = self.parse(["load", "-i", "in.hex", "--fake"])
+        self.assertEqual(args.infile, "in.hex")
+        self.assertTrue(args.fake)
+        self.assertFalse(hasattr(args, "outfile"))
+
+    def test_load_rejects_outfile(self) -> None:
+        self.parse_error(["load", "-i", "in.hex", "-o", "out"])
+
+    def test_save_rejects_fake(self) -> None:
+        self.parse_error(["save", "CAS1:HI", "--fake"])
 
 
 if __name__ == "__main__":

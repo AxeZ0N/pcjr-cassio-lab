@@ -125,7 +125,7 @@ python3 -m cassio inspect -i hi.raw \
 
 unit_out=$(python3 -m unittest discover -s cassio/tests -t . 2>&1) \
     || fail "unit tests failed"
-printf '%s\n' "$unit_out" | grep -Eq '^Ran 169 tests in [0-9.]+s$' \
+printf '%s\n' "$unit_out" | grep -Eq '^Ran 174 tests in [0-9.]+s$' \
     || fail "unexpected unit test count: $unit_out"
 last_line=$(printf '%s\n' "$unit_out" | tail -n 1)
 case "$last_line" in
@@ -133,4 +133,4 @@ case "$last_line" in
     *) fail "unit tests did not finish OK: $last_line" ;;
 esac
 
-echo "ok: hi.raw -> unframe -> hi.hex, clean hi.txt <-> hi.hex, frame/ticks round-trip, CLI matrix, fake load; 169 tests OK"
+echo "ok: hi.raw -> unframe -> hi.hex, clean hi.txt <-> hi.hex, frame/ticks round-trip, CLI matrix, fake load; 174 tests OK"

@@ -136,35 +136,38 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser()
     commands = parser.add_subparsers(dest="command", required=True)
 
-    io_parser = argparse.ArgumentParser(add_help=False)
-    io_parser.add_argument("-i", "--infile", default=STDIN)
-    io_parser.add_argument("-o", "--outfile", default=STDOUT)
+    infile = argparse.ArgumentParser(add_help=False)
+    infile.add_argument("-i", "--infile", default=STDIN)
 
-    tx_parser = argparse.ArgumentParser(add_help=False)
-    tx_parser.add_argument("--fake", action="store_true", default=False)
+    outfile = argparse.ArgumentParser(add_help=False)
+    outfile.add_argument("-o", "--outfile", default=STDOUT)
 
-    commands.add_parser("encode", help="encode .txt -> .hex",
-                        parents=[io_parser])
-    commands.add_parser("decode", help="decode .hex -> .txt",
-                        parents=[io_parser])
-    commands.add_parser("frame", help="frame .hex -> .raw",
-                        parents=[io_parser])
-    commands.add_parser("unframe", help="unframe .raw -> .hex",
-                        parents=[io_parser])
+    fake = argparse.ArgumentParser(add_help=False)
+    fake.add_argument("--fake", action="store_true", default=False)
 
-    save_parser = argparse.ArgumentParser(add_help=False)
-    save_parser.add_argument("name")
-    save_parser.add_argument("-o", "--outfile", default=STDOUT)
-    save_parser.add_argument("--raw", dest="raw_outfile", default=None)
-    save_parser.add_argument("--mode", default="A")
-    save_parser.add_argument("--fake", action="store_true", default=False)
+    for name, help_text in (
+        ("encode", "encode .txt -> .hex"),
+        ("decode", "decode .hex -> .txt"),
+        ("frame", "frame .hex -> .raw"),
+        ("unframe", "unframe .raw -> .hex"),
+    ):
+        commands.add_parser(name, help=help_text, parents=[infile, outfile])
 
-    commands.add_parser("save", help="save PCjr -> .hex",
-                        parents=[save_parser])
-    commands.add_parser("load", help="load .hex -> PCjr",
-                        parents=[io_parser, tx_parser])
-    commands.add_parser("inspect", help="human-readable view (not a codec)",
-                        parents=[io_parser])
+    save = commands.add_parser(
+        "save", help="save PCjr -> .hex", parents=[outfile]
+    )
+    save.add_argument("name")
+    save.add_argument("--raw", dest="raw_outfile", default=None)
+    save.add_argument("--mode", default="A")
+
+    commands.add_parser(
+        "load", help="load .hex -> PCjr", parents=[infile, fake]
+    )
+    commands.add_parser(
+        "inspect",
+        help="human-readable view (not a codec)",
+        parents=[infile, outfile],
+    )
 
     return parser
 
@@ -192,11 +195,10 @@ def main() -> None:
     elif args.command == "unframe":
         return unframe_py(args.infile, args.outfile)
     elif args.command == "save":
-        transport = FakeTransport() if args.fake else PigpioTransport()
         return save_py(
             args.name,
             args.outfile,
-            transport,
+            PigpioTransport(),
             args.mode,
             args.raw_outfile,
         )
