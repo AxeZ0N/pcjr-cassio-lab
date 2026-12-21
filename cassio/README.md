@@ -35,4 +35,5 @@ not a codec.
 | `framing.py` | bit periods, framing phases, `frame`/`unframe` |
 | `raw.py` | `.raw` tick I/O, normalization, durations |
 | `transport.py` | pigpio send/capture, `FakeTransport` |
+| `inspect.py` | human-readable views of `.raw` / `.hex` / `.txt` |
 | `cli.py` | `encode`, `decode`, `frame`, `unframe`, `save`, `load`, `inspect` |

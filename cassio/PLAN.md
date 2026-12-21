@@ -69,6 +69,7 @@ cassio/
   raw.py        # .raw tick evidence I/O; baseline drop; glitch pruning; durations
   casfile.py    # Header, Record, FileType, CasFile; logical block mapping; .txt
   transport.py  # pigpio/Fake send and capture; capture returns ticks; no timing math
+  inspect.py    # human-readable views of .raw/.hex/.txt; not a codec
   cli.py        # encode, decode, frame, unframe, save, load, inspect; file serialization
   __init__.py   # public API
   __main__.py   # unchanged
@@ -83,6 +84,7 @@ Dependencies are acyclic:
 - `casfile.py`: imports `blocks`.
 - `transport.py`: imports `blocks`, `framing`; no `raw` normalization or timing
   constants.
+- `inspect.py`: imports `casfile`, `framing`, `raw`, `blocks`; renders views only.
 - `cli.py`: composes all of the above.
 
 ## Contracts

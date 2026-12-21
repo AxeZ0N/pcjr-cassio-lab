@@ -157,42 +157,14 @@ class SaveCliTests(unittest.TestCase):
         self.assertEqual(transport.capture_calls, [("CAS1:HI", "B")])
 
 
-
 class InspectCliTests(unittest.TestCase):
-    HEADER_LINES = [
-        "name: 'HI'",
-        "type: ASCII (0x40)",
-        "size: 17",
-        "load: 0060:12fc",
-        "reserved: 0x00",
-    ]
+    def test_inspect_writes_outfile(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            outfile = Path(directory, "view.txt")
+            cli.inspect_py(str(ROOT / "hi.hex"), str(outfile))
 
-    def inspect(self, path: Path) -> str:
-        out = io.StringIO()
-        with redirect_stdout(out):
-            cli.inspect_py(str(path))
-        return out.getvalue()
-
-    def test_inspect_hex(self) -> None:
-        text = self.inspect(ROOT / "hi.hex")
-        self.assertIn("hex wire blocks: 2\n", text)
-        for line in self.HEADER_LINES:
-            self.assertIn(f"    {line}\n", text)
-        self.assertIn("  data: 17 bytes\n", text)
-        self.assertIn("  payload: b'1 PRINT \"Hello!\"\\r'\n", text)
-
-    def test_inspect_txt(self) -> None:
-        text = self.inspect(ROOT / "hi.txt")
-        self.assertTrue(text.startswith("clean CasFile text\nheader:\n"))
-        for line in self.HEADER_LINES:
-            self.assertIn(f"  {line}\n", text)
-        self.assertIn("payload: 17 bytes\n", text)
-        self.assertIn("  b'1 PRINT \"Hello!\"\\r'\n", text)
-
-    def test_inspect_raw(self) -> None:
-        text = self.inspect(ROOT / "hi.raw")
-        self.assertTrue(text.startswith("raw capture\nticks: 16608\n"))
-        self.assertIn("block gaps: 1\n", text)
+            text = outfile.read_text(encoding="ascii")
+            self.assertIn("hex wire blocks: 2\n", text)
 
     def test_inspect_sniffs_stdin(self) -> None:
         for text, expected in (
@@ -205,13 +177,6 @@ class InspectCliTests(unittest.TestCase):
                     redirect_stdout(out):
                 cli.inspect_py(cli.STDIN, cli.STDOUT)
             self.assertIn(expected, out.getvalue())
-
-    def test_inspect_rejects_unknown_format(self) -> None:
-        with tempfile.TemporaryDirectory() as directory:
-            infile = Path(directory, "unknown.dat")
-            infile.write_text("hello\n", encoding="ascii")
-            with self.assertRaises(ValueError):
-                cli.inspect_py(str(infile), cli.STDOUT)
 
 
 if __name__ == "__main__":
