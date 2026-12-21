@@ -1,0 +1,100 @@
+Last checkpoint:
+The last checkpoint commit locked cassio as green. There were two updates
+since then, one emergency triage where transport.py was flagging on the first
+'2' rather than arming, the second was edits on the live hardware to try to
+figure out an issue flagging extra bits after CRC and a stray 0 pulse in the
+trailer. Both are still open. Added a --payload command to type verbatim in
+save. Fixtures should be up to date in fixtures/MANIFEST.md. 
+
+Expected issues:
+The non-standard fixtures indeed broke all the tools, they failed loudly on
+the expected parts. 
+
+protect.raw: content == ascii.raw, Unintelligible, padded with 0xa, size bytes present
+token.raw: content == ascii.raw, Unintelligible, padded with 0xa, size bytes present
+
+Expected content:
+ascii.raw: content = '10 PRINT "Hello world!"\r'
+full*.raw: content == fixtures/full*/full*.bas.
+binary.raw: content == Took a "screenshot" of the first 0x1000 bytes of the
+screen buffer.
+empty.raw: content was literally an empty program, i.e. LIST\n returns: ''
+
+cassio inspect fixture/empty/empty.raw shows the excess idle time, 100k uS.
+Gets flagged as 2 block gaps.
+
+Unexpected issues:
+ascii.raw, supposed to be functionally a clone of hi.raw.  Block 0 was abnormal in
+NO SIZE BYTE in header AND no seg+offset, all == 0x0. Block 1 was abnormal in PADDING WITH 0x49. 
+
+empty.raw, No size byte in HEADER (size == 0x0, 0x0), no seg+offset and padded
+with 0x31.
+
+full*.raw family: Pre-triage, had strange extra bit after CRC. Post-triage,
+all expected. Full-2 is two blocks, full-1, full, and full+1 were all 3
+blocks.
+
+binary.raw: used new --payload $'def seg= &hb860\nbsave "BINARY", 0, &h1000'.
+Mystery bit showed up again, even after I adjusted idle_ms and timeout_s - the
+recipie that fixed the full* family.
+
+multi.raw: size bytes not present in header. Block 1 -> n-1 size byte = 0x0,
+final block, size byte = 0xf1, padded with 0x68
+
+
+Stuff to think about:
+Currently, unpadding relies on sum([0x0]) == 0; not compatible with variable
+padding.
+
+*.raw is saved verbatim when --raw flag is included, but unframe can fail.
+Should include that <name>.raw is saved.
+cassio save <NAME> is required even if using --payload, <name> is used to name
+the --raw file, even if -o == '-'.
+
+It's totally possible that the extra bit/byte after the CRC is a legitimate
+GW-BASIC standard inclusion, but I overwhelmingly suspect cassio over the PCjr
+- which as of now has a 0% incident rate not otherwise specified by BIOS. Not
+a single measurement so far (scope ../../pcjr/*, the entire thing)
+has been out of spec with the Tech Ref, and no observed quirks have gone 
+unnamed in the same doc.
+
+Up next: Trying to get fixtures to *.txt
+
+Working:
+empty.raw
+full-2.raw
+ascii.raw
+
+Not tried:
+??
+
+Broken:
+full-1.raw
+full.raw
+full+1.raw
+multi.raw
+binary.raw
+
+Needs cleaning:
+--payload flag + implementation
+blocks.py workaround for: "ValueError: data padding must be all 0x00"
+
+casfile.py workaround for rejects empty.raw: "ValueError: DataBlock cannot be
+empty". Must be able to tell when DataBlock.data is None vs a 0 byte payload.
+
+casfile.py workaround for: "ValueError: record data must end with CR"
+
+casfile.py workaround for: "ValueError: header size does not match payload"
+*NOTE: Did not fire on empty.raw because data block contained 256 bytes of
+padding, literal data size of 0.
+
+blocks.py workaround for: "ValueErrorr: data length byte must be at least 1".
+*NOTE: this blocks inspect as well, because inspect uses from_blocks. My
+suspicion is that the data block len indicator is indeed 1, but it gets -1'ed
+because the spec says the 0x00 byte is included in the payload size, making
+the amount of data carried by block[2] == 0. *Correction: It's actually in
+unpad_data() and the the length byte is actually 0. Don't know if this is from
+the locked down spec or from misunderstanding how multiple blocks work. Won't
+be able to scratch around this because len(data) == -1 will make issues later.
+Not sure if I should manually fix the data bytes so I can look at the files
+easier? I'll commit first if I do that.

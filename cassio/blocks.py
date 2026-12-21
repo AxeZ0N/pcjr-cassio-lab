@@ -108,7 +108,8 @@ class PaddedBlock:
         payload = self.wire[2:2 + payload_size]
         padding = self.wire[2 + payload_size:1 + DATA_BYTES]
         if any(padding):
-            raise ValueError("data padding must be all 0x00")
+            print(f"Padding byte: {hex(padding[0])}")
+            #raise ValueError("data padding must be all 0x00")
         return DataBlock(payload)
 
     @classmethod

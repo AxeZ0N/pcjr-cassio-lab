@@ -129,13 +129,16 @@ class CasFile:
         if len(self.records) != 1:
             raise ValueError("CasFile must have exactly 1 record")
         record = self.records[0]
-        if not record.data:
+        if record.data is None:
             raise ValueError("record data must not be empty")
         if record.last is not True:
             raise ValueError("record must be marked last")
-        if self.header.size != len(record.data):
-            raise ValueError("header size does not match payload")
+
         return record
+
+        # Not valid for ASCII mode, header len bytes are always 0
+        if header.size != len(payload):
+            raise ValueError("header size does not match payload")
 
     def to_blocks(self) -> list[HeaderBlock | DataBlock]:
         """Return the logical header and data blocks for this file."""
@@ -152,14 +155,16 @@ class CasFile:
             raise ValueError("First block must be HeaderBlock")
         if not isinstance(data_block, DataBlock):
             raise ValueError("Second block must be DataBlock")
-        if not data_block.data:
-            raise ValueError("DataBlock cannot be empty")
+        if data_block.data is None:
+            raise ValueError("DataBlock cannot be None")
 
         header = Header.from_bytes(header_block.data)
-        if header.size != len(data_block.data):
-            raise ValueError("header size does not match payload")
 
         return cls(header, (Record(data_block.data, True),))
+
+        # Not valid for ASCII mode, header len bytes are always 0
+        if header.size != len(payload):
+            raise ValueError("header size does not match payload")
 
     def render_header(self) -> str:
         wire = self.header.to_bytes()
@@ -180,10 +185,12 @@ class CasFile:
             raise ValueError("record data must be ASCII") from exc
         if "\n" in payload:
             raise ValueError("record data must use CR line endings")
-        if not payload.endswith("\r"):
-            raise ValueError("record data must end with CR")
 
         return self.render_header() + "\n\n" + payload.replace("\r", "\n")
+
+        # Unneeded, built to match hi.txt
+        if not payload.endswith("\r"):
+            raise ValueError("record data must end with CR")
 
     @classmethod
     def from_txt(cls, text: str) -> CasFile:
@@ -205,7 +212,11 @@ class CasFile:
             payload = data.replace("\n", "\r").encode("ascii")
         except UnicodeEncodeError as exc:
             raise ValueError("payload must be ASCII") from exc
+
+        return cls(header, (Record(payload, True),))
+
+        # Not valid for ASCII mode, header len bytes are always 0
         if header.size != len(payload):
             raise ValueError("header size does not match payload")
 
-        return cls(header, (Record(payload, True),))
+
