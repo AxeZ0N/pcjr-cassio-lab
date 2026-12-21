@@ -102,7 +102,9 @@ class PaddedBlock:
         """Validate data length/padding and return the DataBlock."""
         length = self.wire[1]
         if length == 0:
-            raise ValueError("data length byte must be at least 1")
+            length = 255
+            # raise ValueError("data length byte must be at least 1")
+            # Trying a workaround for full-1.raw
 
         payload_size = length - 1
         payload = self.wire[2:2 + payload_size]

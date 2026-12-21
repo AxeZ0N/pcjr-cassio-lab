@@ -125,6 +125,11 @@ class CasFile:
     header: Header
     records: tuple[Record, ...]
 
+    def _build_records(self) -> list[Record]:
+        records = [DataBlock(rec.data) for rec in self.records[:-1]]
+        records.append(DataBlock(self.records[-1].data))
+        return records
+
     def _single_record(self) -> Record:
         if len(self.records) != 1:
             raise ValueError("CasFile must have exactly 1 record")
@@ -142,25 +147,27 @@ class CasFile:
 
     def to_blocks(self) -> list[HeaderBlock | DataBlock]:
         """Return the logical header and data blocks for this file."""
-        record = self._single_record()
-        return [HeaderBlock(self.header.to_bytes()), DataBlock(record.data)]
+        #record = self._single_record()
+        records = self._build_records()
+        return [HeaderBlock(self.header.to_bytes()), *records]
 
     @classmethod
     def from_blocks(cls, blocks: Sequence[HeaderBlock | DataBlock]) -> CasFile:
         """Build a CasFile from a header block followed by data blocks."""
-        if len(blocks) != 2:
-            raise ValueError("CasFile must contain exactly 2 blocks")
-        header_block, data_block = blocks
+        if len(blocks) < 2: # Changed to reflect multi blocks
+            raise ValueError("CasFile must contain more than 1 block")
+        header_block, *data_block = blocks
         if not isinstance(header_block, HeaderBlock):
             raise ValueError("First block must be HeaderBlock")
-        if not isinstance(data_block, DataBlock):
+        if any(not isinstance(db, DataBlock) for db in data_block):
             raise ValueError("Second block must be DataBlock")
-        if data_block.data is None:
+        if any(db for db in data_block if db.data is None):
             raise ValueError("DataBlock cannot be None")
 
         header = Header.from_bytes(header_block.data)
 
-        return cls(header, (Record(data_block.data, True),))
+        dblocks = [Record(db.data, False) for db in data_block]
+        return cls(header, dblocks + [Record(data_block[-1].data, True)])
 
         # Not valid for ASCII mode, header len bytes are always 0
         if header.size != len(payload):
@@ -178,15 +185,16 @@ class CasFile:
 
     def to_txt(self) -> str:
         """Render the clean LF-only ``.txt`` form."""
-        record = self._single_record()
+        records = self._build_records()
         try:
-            payload = record.data.decode("ascii")
+            payload = [r.data.decode("ascii") for r in records]
         except UnicodeDecodeError as exc:
             raise ValueError("record data must be ASCII") from exc
-        if "\n" in payload:
+        if "\n" in ''.join([r for r in payload]):
             raise ValueError("record data must use CR line endings")
 
-        return self.render_header() + "\n\n" + payload.replace("\r", "\n")
+        # Many changes
+        return self.render_header() + "\n\n" + ''.join([p.replace("\r", "\n") for p in payload]) + '\n'
 
         # Unneeded, built to match hi.txt
         if not payload.endswith("\r"):

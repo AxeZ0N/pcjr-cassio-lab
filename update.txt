@@ -6,6 +6,11 @@ figure out an issue flagging extra bits after CRC and a stray 0 pulse in the
 trailer. Both are still open. Added a --payload command to type verbatim in
 save. Fixtures should be up to date in fixtures/MANIFEST.md. 
 
+The 0x1000 binary file took SO LONG to transfer. Both the Pi and the
+PCjr can handle higher bitrates, but I feel like there has to be 
+other options before I write my own bit bang protocol. Theres's a
+modem pin but I doubt it is any different from the others.
+
 Expected issues:
 The non-standard fixtures indeed broke all the tools, they failed loudly on
 the expected parts. 
@@ -97,4 +102,15 @@ unpad_data() and the the length byte is actually 0. Don't know if this is from
 the locked down spec or from misunderstanding how multiple blocks work. Won't
 be able to scratch around this because len(data) == -1 will make issues later.
 Not sure if I should manually fix the data bytes so I can look at the files
-easier? I'll commit first if I do that.
+easier? I'll commit first if I do that. *UPDATE: I actually can just ignore
+it, because the 0 byte it's reading in reality means 256 bytes of data, or a
+full block.
+
+casfile.py workaround for "ValueError: CasFile must contain exactly 2 blocks"
+In fact, a major overhaul is needed due to the surface area of
+casfile._single_record. I had written it generic, but hi.raw only had 2
+blocks, so it was reduced.
+
+Edited from_blocks in casfile to use multiple records.
+
+Lots and lots of edits. 
