@@ -14,14 +14,14 @@ Done:
 - [x] Frame + transport: framing phase helpers, `frame`, `estimate`,
   `PigpioTransport` send/capture returning ticks, `FakeTransport`, minimal
   `cli.load` migration; send and capture validated on real hardware.
+- [x] CLI composition: `encode`, `decode`, `frame`, `unframe`, `save`,
+  `load`, `inspect`; `save --raw`; legacy helpers removed.
 
 Next:
-- [ ] Capture fresh fixtures: `empty`, `ascii`, `token`, `full`, `full+1`, `multi`
-  using the validated transport/raw path.
-- [ ] **CLI matrix:** `encode`, `decode`, `frame`, `unframe`, `save`, `load`,
-  `inspect`; remove legacy helpers.
+- [ ] Capture fresh fixtures (shelved at `fixture-checkpoint`): `empty`, `ascii`,
+  `token`, `full`, `full+1`, `multi` using the validated transport/raw path.
 - [ ] Multi-block chaining and binary-safe `.cas`.
-- [ ] Format spec.
+- [ ] Format spec and final docs/gates.
 
 ## Next
 
@@ -29,15 +29,11 @@ Prime reference: root `hi.raw`, `hi.legacy.txt`, clean `hi.txt`, `hi.hex`.
 `hi.raw` and `hi.hex` are immutable; `hi.legacy.txt` preserves the old legacy
 decode output before clean regeneration.
 
-**Now:** step 6, fresh fixtures: capture `empty`, `ascii`, `token`, `full`,
-`full+1`, `multi` with the validated transport/raw path one at a time into
+**Now:** step 7 CLI composition is complete; fresh fixtures remain shelved at
+`fixture-checkpoint`. Next up is multi-block chaining / binary-safe `.cas` and
+the format spec. When fixtures resume, capture them one at a time into
 `fixtures/<name>/<name>.{raw,txt,hex}` with `source.bas`/`source.txt` and a row
-in `fixtures/MANIFEST.md`; minimum pass first, then lock each gate before the
-next.
-
-**Then:** finish CLI composition, multi-block/format. Keep the legacy decoder in
-`test_roundtrip.sh` as the oracle for `hi.legacy.txt` until CLI composition
-removes it.
+in `fixtures/MANIFEST.md`, locking each gate before the next.
 
 | Fixture | Definition | Capture command |
 |---|---|---|
@@ -170,7 +166,7 @@ One row per acceptance gate. `status`: `locked`, `next`, `open`, `blocked`,
 | DEC-02 | decode | sync bit `0`, sync byte `0x16` | `hi.raw` | next | format disproved |
 | DEC-03 | decode | CRC residue `0x1d0f` | `hi.raw` | next | format disproved |
 | DEC-04 | decode | trailer >= 30 one-bits | `hi.raw` | next | capture evidence |
-| DEC-05 | decode | `hi.raw` -> clean `hi.txt` matches golden byte-for-byte; legacy oracle matches `hi.legacy.txt` | `hi.raw` | next | format change |
+| DEC-05 | decode | `hi.raw` -> unframe -> decode matches clean `hi.txt` byte-for-byte; `hi.legacy.txt` frozen | `hi.raw` | locked | format change |
 | DEC-06 | decode | `UNKNOWN` / unexpected `IDLE` is fatal | `hi.raw` | next | dirty-capture evidence |
 | HDR-01 | header | marker `0xa5` | `hi.raw` | locked | `0xa5` meaning disproved |
 | HDR-02 | header | exactly 17 bytes | `hi.raw` | locked | new header variant |
@@ -183,7 +179,7 @@ One row per acceptance gate. `status`: `locked`, `next`, `open`, `blocked`,
 | TX-01 | transport | `estimate == sum(frame(blocks)) / 1e6` including gaps; empty `send` raises; `FakeTransport` records `PaddedBlock`s and returns tick lists with `actual_s is None` | `hi.hex` | locked | transport contract change |
 | TX-02 | transport | Pigpio send chains framing-derived pilot loop + per-block body tx + trailer loop, sleeps `block_gap_us()`, checks rcs, cleans waves; half durations alternate high/low pulses | `hi.hex` | locked | hardware send path change |
 | TX-03 | transport | capture states `syncing -> armed -> recording -> done`; 40 us glitch, 500 ms watchdog, 10 s timeout; stray/timeout/no-edge fail loudly; returns baseline + edges + closing tick; teardown always clears filter/watchdog and stops client | `test.raw.test` | locked | hardware capture evidence change |
-| CLI-01 | cli | encode/decode inverse on canonical `.txt`/`.hex`; frame/unframe and save/load semantically inverse; save writes `.hex`, never objects | `hi.*` | next | format change |
+| CLI-01 | cli | encode/decode inverse on canonical `.txt`/`.hex`; frame/unframe and save/load semantically inverse; save writes `.hex`, never objects | `hi.*` | locked | format change |
 | FIX-01 | fixtures | `empty` decoded and re-encoded | `empty.raw` | open | empty semantics proven |
 | FIX-02 | fixtures | `full` uses max one-block capacity | `full.raw` | open | capacity proven |
 | FIX-03 | fixtures | `full+1` spans two blocks | `full+1.raw` | open | overflow rule proven |

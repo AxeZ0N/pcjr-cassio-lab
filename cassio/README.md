@@ -1,18 +1,27 @@
 # cassio
 
-PCjr cassette core: encode, load, decode.
+PCjr cassette core: encode, decode, frame, unframe, save, load, inspect.
 
 ## Commands
 
 ```bash
 uv run -m cassio encode -i hi.txt -o hi.hex
-uv run -m cassio load -i hi.hex
-uv run -m cassio decode -i hi.raw -o hi.txt   # next
+uv run -m cassio decode -i hi.hex -o hi.txt
+uv run -m cassio frame -i hi.hex -o hi.raw
+uv run -m cassio unframe -i hi.raw -o hi.hex
+uv run -m cassio load --fake -i hi.hex
+uv run -m cassio save CAS1:HI -o capture.hex --raw capture.raw
+uv run -m cassio inspect -i hi.hex
 ```
+
+`encode`/`decode` cross `.txt` <-> `.hex`; `frame`/`unframe` cross
+`.hex` <-> `.raw`; `save`/`load` meet the PCjr; `inspect` is a human view,
+not a codec.
 
 ## Invariants
 
-- `hi.raw -> hi.txt -> hi.hex` is byte-identical.
+- `hi.raw -> unframe -> decode` matches `hi.txt` byte-for-byte.
+- `hi.txt <-> hi.hex` is an exact inverse; `hi.raw` and `hi.hex` are frozen.
 - A block is sync `0x16` + 256 data bytes + 2 CRC bytes; CRC is verified.
 - Formats and gates live in `../ROADMAP.md`.
 
@@ -23,7 +32,7 @@ uv run -m cassio decode -i hi.raw -o hi.txt   # next
 | `casfile.py` | `Header`, `Record`, `CasFile`, `.txt` parse/render |
 | `crc.py` | `crc16` |
 | `blocks.py` | `HeaderBlock`, `DataBlock`, `PaddedBlock`; pad/unpad; `.hex` |
-| `framing.py` | bit periods, classification, durations <-> bits |
-| `raw.py` | `Edge`, `.raw` I/O, block splitting |
+| `framing.py` | bit periods, framing phases, `frame`/`unframe` |
+| `raw.py` | `.raw` tick I/O, normalization, durations |
 | `transport.py` | pigpio send/capture, `FakeTransport` |
-| `cli.py` | `encode`, `load`, `decode`, `save`, `inspect` |
+| `cli.py` | `encode`, `decode`, `frame`, `unframe`, `save`, `load`, `inspect` |

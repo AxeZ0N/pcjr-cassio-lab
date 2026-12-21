@@ -110,6 +110,8 @@ python3 -m cassio unframe -i "$tmp/cli.raw" -o "$tmp/cli.framed.hex"
 cmp -s "$tmp/cli.framed.hex" hi.hex || fail "cassio frame/unframe differs from hi.hex"
 python3 -m cassio unframe -i hi.raw -o "$tmp/cli.raw.hex"
 cmp -s "$tmp/cli.raw.hex" hi.hex || fail "cassio unframe hi.raw differs from hi.hex"
+python3 -m cassio unframe -i hi.raw | python3 -m cassio decode > "$tmp/hi.pipeline.txt"
+cmp -s "$tmp/hi.pipeline.txt" hi.txt || fail "unframe+decode pipeline differs from hi.txt"
 
 # CLI inspect views each format without changing it.
 python3 -m cassio inspect -i hi.hex -o "$tmp/inspect.hex"
