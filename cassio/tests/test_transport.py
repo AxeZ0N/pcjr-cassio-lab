@@ -319,7 +319,9 @@ class CaptureSessionTests(unittest.TestCase):
         session.add_baseline(0)
 
         self.assertEqual(session.state, "syncing")
-        session.record(True, 10)
+        session.record(True, 5)
+        self.assertEqual(session.state, "syncing")
+        session.arm()
         self.assertEqual(session.state, "armed")
         session.record(False, 20)
         self.assertEqual(session.state, "recording")
@@ -336,6 +338,7 @@ class CaptureSessionTests(unittest.TestCase):
     def test_timeout_while_armed_waits_for_first_edge(self) -> None:
         session = _CaptureSession()
         session.add_baseline(0)
+        session.arm()
         session.record(True, 10)
         session.record(True, 20)
         session.record(True, 30)
@@ -358,7 +361,7 @@ class CaptureSessionTests(unittest.TestCase):
     def test_wait_timeout_resets_on_edge_activity(self) -> None:
         session = _CaptureSession()
         session.add_baseline(0)
-        session.record(True, 10)
+        session.arm()
 
         def produce() -> None:
             for tick in range(20, 100, 10):
@@ -478,13 +481,17 @@ class PigpioCaptureTests(unittest.TestCase):
     def test_capture_rejects_stray_signal_and_cleans_up(self) -> None:
         pi = FakePi()
         transport = PigpioTransport()
+        emitted = False
 
-        def fake_write(payload: str) -> None:
-            pi.emit(0, 1000)
+        def fake_sleep(seconds: float) -> None:
+            nonlocal emitted
+            if not emitted:
+                emitted = True
+                pi.emit(0, 1000)
 
         with fake_pigpio(pi), \
-                mock.patch.object(transport, "_write", side_effect=fake_write), \
-                mock.patch("cassio.transport.time.sleep"):
+                mock.patch.object(transport, "_write"), \
+                mock.patch("cassio.transport.time.sleep", side_effect=fake_sleep):
             with self.assertRaisesRegex(RuntimeError, "Stray signal"):
                 transport.capture("CAS1:TEST")
 

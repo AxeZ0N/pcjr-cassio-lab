@@ -103,11 +103,13 @@ class _CaptureSession:
         self.state = "done"
         self._done.set()
 
+    def arm(self) -> None:
+        if self.state == "syncing":
+            self.state = "armed"
+
     def record(self, timed_out: bool, tick: int) -> None:
         if self.state == "syncing":
-            if timed_out:
-                self.state = "armed"
-            else:
+            if not timed_out:
                 self._error = "Stray signal detected before idle baseline"
                 self._finish()
         elif self.state == "armed":
@@ -261,6 +263,7 @@ class PigpioTransport(Transport):
             )
 
             time.sleep(0.5)
+            session.arm()
             self._write(f'SAVE "{name}", {mode}\n')
             time.sleep(0.5)
 

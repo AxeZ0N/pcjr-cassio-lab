@@ -393,17 +393,19 @@ estimate: PaddedBlocks -> frame -> sum(durations) / 1e6
     (`glitch_us`), set watchdog (`idle_ms`), record baseline tick, then register
     an `EITHER_EDGE` callback. Setup calls check nonzero rcs, and teardown
     always disables watchdog/filter and stops the client.
-  - Arming sequence mirrors `archive/save.py`: setup -> sleep 0.5 s -> write
-    `SAVE "<name>", <mode>\n` -> sleep 0.5 s -> wait up to `timeout_s` of
-    inactivity (edges reset the wait, so multi-block saves are not cut off by
-    total wall-clock time).
-  - Callback state machine: `syncing` waits for the first watchdog timeout
-    (idle baseline) before any edge and fails loudly on a stray pre-idle edge;
-    `armed` accepts the first edge and enters `recording`, ignoring repeated
-    watchdog timeouts while waiting for the first edge; `recording` appends
-    edges until watchdog timeout -> `done` (timeout event itself is not an
-    edge). `wait` raises `TimeoutError` on timeout or `RuntimeError` on stray
-    signal; a completed capture with zero edge ticks is also `RuntimeError`.
+  - Arming sequence mirrors `archive/save.py`: setup -> sleep 0.5 s -> arm
+    explicitly after the quiet pre-roll -> write `SAVE "<name>", <mode>\n` ->
+    sleep 0.5 s -> wait up to `timeout_s` of inactivity (edges reset the wait,
+    so multi-block saves are not cut off by total wall-clock time). If the
+    watchdog is set long, do not wait for its first timeout before arming;
+    SAVE edges can begin before it fires.
+  - Callback state machine: `syncing` rejects any pre-arm edge as a stray and
+    ignores watchdog timeouts; `arm()` enters `armed`. `armed` accepts the
+    first edge and enters `recording`, ignoring repeated watchdog timeouts
+    while waiting for the first edge; `recording` appends edges until watchdog
+    timeout -> `done` (timeout event itself is not an edge). `wait` raises
+    `TimeoutError` on inactivity timeout or `RuntimeError` on stray signal; a
+    completed capture with zero edge ticks is also `RuntimeError`.
   - On success append one closing idle tick via `get_current_tick()` before
     teardown and return ticks only: baseline, captured edges, closing sample.
     With the 5000 ms watchdog, the closing interval normalizes to a terminal gap
