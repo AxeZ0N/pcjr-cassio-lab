@@ -38,11 +38,11 @@ class Transport:
         self.expected_s = self.estimate(blocks)
         return self._send(blocks)
 
-    def capture(self, name: str, mode: str = "A") -> list[int]:
+    def capture(self, name: str, mode: str = ", A", payload: str = None) -> list[int]:
         """Ask the PCjr to SAVE and return captured edge ticks."""
-        return self._capture(name, mode)
+        return self._capture(name, mode, payload=payload)
 
-    def _capture(self, name: str, mode: str = "A") -> list[int]:
+    def _capture(self, name: str, mode: str = ", A", payload: str = None) -> list[int]:
         raise NotImplementedError("transport.capture")
 
     def _send(self, blocks: Sequence[PaddedBlock]) -> None:
@@ -150,9 +150,9 @@ class PigpioTransport(Transport):
         self,
         send_pin: int = 4,
         capture_pin: int = 3,
-        glitch_us: int = 40,
+        glitch_us: int = 150,
         idle_ms: int = 5000,
-        timeout_s: float = 10.0,
+        timeout_s: float = 15.0,
     ) -> None:
         super().__init__(send_pin=send_pin, capture_pin=capture_pin)
         self.glitch_us = glitch_us
@@ -223,7 +223,7 @@ class PigpioTransport(Transport):
             _wave_loop(tail, len(trailer) // halves_per_bit),
         )
 
-    def _capture(self, name: str, mode: str = "A") -> list[int]:
+    def _capture(self, name: str, mode: str = ", A", payload: str = None) -> list[int]:
         import pigpio
 
         pi = pigpio.pi()
@@ -264,7 +264,10 @@ class PigpioTransport(Transport):
 
             time.sleep(0.5)
             session.arm()
-            self._write(f'SAVE "{name}", {mode}\n')
+            if payload is not None:
+                self._write(payload)
+            else:
+                self._write(f'SAVE "{name}"{mode}\n')
             time.sleep(0.5)
 
             session.wait(self.timeout_s)

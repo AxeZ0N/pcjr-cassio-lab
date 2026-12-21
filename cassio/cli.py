@@ -116,9 +116,10 @@ def save_py(
     transport: Transport,
     mode: str = "A",
     raw_outfile: str | None = None,
+    payload: str = None
 ) -> None:
     """PCjr capture -> optional .raw evidence -> unframe -> .hex."""
-    ticks = transport.capture(name, mode)
+    ticks = transport.capture(name, mode, payload=payload)
     if raw_outfile is not None:
         _write_text(raw_outfile, _render_raw(ticks))
     blocks = framing.unframe(raw.durations_from_ticks(ticks))
@@ -153,13 +154,15 @@ def build_parser() -> argparse.ArgumentParser:
     ):
         commands.add_parser(name, help=help_text, parents=[infile, outfile])
 
+    payload = argparse.ArgumentParser(add_help=False)
+    payload.add_argument("--payload", default=None, help="Verbatim command to type")
+
     save = commands.add_parser(
-        "save", help="save PCjr -> .hex", parents=[outfile]
+        "save", help="save PCjr -> .hex", parents=[outfile, payload]
     )
     save.add_argument("name")
     save.add_argument("--raw", dest="raw_outfile", default=None)
-    save.add_argument("--mode", default="A")
-
+    save.add_argument("--mode", default=", A", help="Must include comma: ', {mode}'!")
     commands.add_parser(
         "load", help="load .hex -> PCjr", parents=[infile, fake]
     )
@@ -195,12 +198,16 @@ def main() -> None:
     elif args.command == "unframe":
         return unframe_py(args.infile, args.outfile)
     elif args.command == "save":
+        if args.payload is not None:
+            args.name = None
+            args.mode = None
         return save_py(
             args.name,
             args.outfile,
             PigpioTransport(),
             args.mode,
             args.raw_outfile,
+            payload = args.payload,
         )
     elif args.command == "load":
         transport: Transport = FakeTransport() if args.fake else PigpioTransport()

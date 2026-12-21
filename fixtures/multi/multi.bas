@@ -1,0 +1,6 @@
+10 PRINT "Sphinx of black quartz, judge my vow, as two hundred fifty bytes of electric fire surge across the copper wire!"
+20 PRINT "Every single bit packs the silicon buffer right to its sacred brim without dropping a single pulse along the path!!"
+30 PRINT "Sphinx of black quartz, judge my vow, as two hundred fifty bytes of electric fire surge across the copper wire!"
+40 PRINT "Every single bit packs the silicon buffer right to its sacred brim without dropping a single pulse along the path!!"
+50 PRINT "Sphinx of black quartz, judge my vow, as two hundred fifty bytes of electric fire surge across the copper wire!"
+60 PRINT "Every single bit packs the silicon buffer right to its sacred brim without dropping a single pulse along the path!!"
