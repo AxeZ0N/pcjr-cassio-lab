@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Round-trip smoke test: legacy .raw decode, clean .txt, and wire .hex must
-# agree with the golden files.
+# Round-trip smoke test: clean .txt, wire .hex, canonical .raw, and the CLI
+# must agree with the golden files.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -11,13 +11,6 @@ fail() {
     echo "FAIL: $*" >&2
     exit 1
 }
-
-# Legacy evidence: decoder.py still produces the frozen 8-line text.
-python3 decoder.py hi.raw > "$tmp/hi.legacy.txt"
-cmp -s "$tmp/hi.legacy.txt" hi.legacy.txt || fail "decoded text differs from hi.legacy.txt"
-
-python3 decoder.py hi.raw | python3 encoder.py - > "$tmp/hi.hex"
-cmp -s "$tmp/hi.hex" hi.hex || fail "re-encoded blocks differ from hi.hex"
 
 # Clean .txt is the byte-faithful logical form of hi.hex.
 python3 - "$tmp" <<'PY'
@@ -129,7 +122,7 @@ python3 -m cassio inspect -i hi.raw | grep -q "block gaps: 1" \
 
 unit_out=$(python3 -m unittest discover -s cassio/tests -t . 2>&1) \
     || fail "unit tests failed"
-printf '%s\n' "$unit_out" | grep -Eq '^Ran 163 tests in [0-9.]+s$' \
+printf '%s\n' "$unit_out" | grep -Eq '^Ran 164 tests in [0-9.]+s$' \
     || fail "unexpected unit test count: $unit_out"
 last_line=$(printf '%s\n' "$unit_out" | tail -n 1)
 case "$last_line" in
@@ -137,4 +130,4 @@ case "$last_line" in
     *) fail "unit tests did not finish OK: $last_line" ;;
 esac
 
-echo "ok: legacy golden, hi.raw -> unframe -> hi.hex, clean hi.txt <-> hi.hex, frame/ticks round-trip, fake load; 163 tests OK"
+echo "ok: hi.raw -> unframe -> hi.hex, clean hi.txt <-> hi.hex, frame/ticks round-trip, CLI matrix, fake load; 164 tests OK"

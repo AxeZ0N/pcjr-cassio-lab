@@ -13,7 +13,6 @@ elsewhere.
 from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
 from itertools import islice, pairwise
 from typing import TextIO
 
@@ -28,12 +27,7 @@ except ImportError:
         while batch := tuple(islice(iterator, n)):
             yield batch
 
-from .framing import (
-    BLOCK_BITS,
-    BLOCK_GAP_US,
-    MIN_HALF_US,
-    DecodeError,
-)
+from .framing import MIN_HALF_US
 
 
 def read_raw(stream: TextIO) -> list[int]:
@@ -75,45 +69,3 @@ def durations_from_ticks(ticks: Sequence[int]) -> list[int]:
             del kept[-2:]
 
     return [b - a for a, b in pairwise(kept)]
-
-
-# Legacy helpers retained for decoder.py and the pre-migration CLI.
-@dataclass(frozen=True)
-class Edge:
-    """Legacy captured edge; raw moves to tick-only I/O in the raw step."""
-
-    tick_us: int
-    level: int
-
-
-def half_bits_to_bits(half_bits: list[int]) -> str:
-    pairs = [''.join(p) for p in batched(map(str, half_bits), 2)]
-
-    if any(p not in ('00', '11') for p in pairs):
-        raise DecodeError("Invalid bit pair or odd length")
-
-    bits = ''.join(p[0] for p in pairs)
-
-    return bits
-
-
-def sync_block(bit_string: str):
-    sb = bit_string.index('0')
-    header, rest = bit_string[:sb], bit_string[sb+1:]
-    data, footer = rest[:BLOCK_BITS], rest[BLOCK_BITS]
-    return header, data, footer
-
-
-def split_blocks(
-    edges: Sequence[int], gap_us: int = BLOCK_GAP_US
-) -> list[list[int]]:
-    """
-    Input: captured edges and the minimum inter-block idle gap.
-    Output: edge groups, split wherever consecutive ticks differ by at
-    least ``gap_us``.
-    """
-    i = 0
-    while i < len(edges):
-        if edges[i] > BLOCK_GAP_US: return edges[:i], edges[i+1:]
-        i += 1
-    raise NotImplementedError("raw.split_blocks")

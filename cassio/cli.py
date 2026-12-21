@@ -64,7 +64,7 @@ def _render_raw(ticks: list[int]) -> str:
 
 
 def load_py(infile: str, transport: Transport) -> None:
-    """Minimal .hex -> PaddedBlock -> transport.send path."""
+    """.hex -> PaddedBlocks -> transport.send -> PCjr."""
     tx_blocks = _parse_hex_blocks(_read_text(infile))
     transport.send(tx_blocks)
 

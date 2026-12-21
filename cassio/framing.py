@@ -12,7 +12,6 @@ constants for a both-edge capture.
 from __future__ import annotations
 
 from collections.abc import Iterable, Iterator, Sequence
-from enum import IntEnum
 from itertools import chain, islice
 
 # Python 3.11 compatibility: the Pi runs 3.11, before itertools.batched.
@@ -37,13 +36,6 @@ def _require(condition: bool, message: str) -> None:
     """Raise DecodeError with message unless condition holds."""
     if not condition:
         raise DecodeError(message)
-
-
-class Symbol(IntEnum):
-    BIT_0 = 0
-    BIT_1 = 1
-    IDLE = 2
-    UNKNOWN = 3
 
 
 # Edge-to-edge half-period durations in microseconds.
@@ -77,29 +69,6 @@ MIN_HALF_US = 150
 BIT_0_RANGE = (MIN_HALF_US, 350)
 BIT_1_RANGE = (400, 600)
 BIT_THRESH = 375 # Identical to PCjr actual READ_BYTE ROM code
-
-
-def classify(us: int) -> Symbol:
-    """Classifies a single edge duration (in microseconds) into 0, 1, IDLE, or UNKNOWN."""
-    if us >= IDLE_MIN_US:
-        return Symbol.IDLE
-    if BIT_0_RANGE[0] <= us <= BIT_0_RANGE[1]:
-        return Symbol.BIT_0
-    if BIT_1_RANGE[0] <= us <= BIT_1_RANGE[1]:
-        return Symbol.BIT_1
-    return Symbol.UNKNOWN
-
-
-def symbol_to_us(sym: Symbol) -> int | None:
-    """Returns the nominal edge-to-edge duration for a symbol."""
-    if sym == Symbol.BIT_0:
-        return BIT_0_US
-    if sym == Symbol.BIT_1:
-        return BIT_1_US
-    if sym == Symbol.UNKNOWN:
-        return None
-    if sym == Symbol.IDLE:
-        return IDLE_MIN_US
 
 
 def bits_to_durations(bits: Iterable[int]) -> list[int]:
@@ -162,17 +131,6 @@ def frame(blocks: Iterable[PaddedBlock]) -> Iterator[int]:
         yield from leader_durations()
         yield from block_body_durations(block)
         yield from trailer_durations()
-
-
-def durations_to_bits(durations: Iterable[int]) -> list[int]:
-    """
-    Input: edge-to-edge durations in capture order.
-    Output: bit values, pairing two identical symbols per bit.
-    """
-    bits = [classify(d) for d in durations][1:]
-    if 3 in bits or 2 in bits:
-        raise NotImplementedError("framing.durations_to_bits")
-    return bits
 
 
 def _classify_half(duration: int) -> int:

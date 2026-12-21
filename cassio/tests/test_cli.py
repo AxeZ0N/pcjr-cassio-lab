@@ -133,6 +133,29 @@ class SaveCliTests(unittest.TestCase):
                 "0,0\n1,1\n1001,0\n",
             )
 
+    def test_main_save_wires_options(self) -> None:
+        with (ROOT / "hi.raw").open(encoding="ascii") as stream:
+            ticks = raw.read_raw(stream)
+        transport = FakeTransport(ticks=ticks)
+        with tempfile.TemporaryDirectory() as directory:
+            outfile = Path(directory, "hi.hex")
+            raw_outfile = Path(directory, "hi.raw")
+            argv = [
+                "cassio", "save", "CAS1:HI",
+                "-o", str(outfile),
+                "--raw", str(raw_outfile),
+                "--mode", "B",
+            ]
+            with mock.patch.object(sys, "argv", argv), \
+                    mock.patch.object(
+                        cli, "PigpioTransport", return_value=transport
+                    ):
+                cli.main()
+
+            self.assertEqual(outfile.read_text(encoding="ascii"), GOLDEN_HEX)
+            self.assertTrue(raw_outfile.is_file())
+        self.assertEqual(transport.capture_calls, [("CAS1:HI", "B")])
+
 
 
 class InspectCliTests(unittest.TestCase):
