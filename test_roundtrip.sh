@@ -118,9 +118,18 @@ cmp -s "$tmp/cli.framed.hex" hi.hex || fail "cassio frame/unframe differs from h
 python3 -m cassio unframe -i hi.raw -o "$tmp/cli.raw.hex"
 cmp -s "$tmp/cli.raw.hex" hi.hex || fail "cassio unframe hi.raw differs from hi.hex"
 
+# CLI inspect views each format without changing it.
+python3 -m cassio inspect -i hi.hex -o "$tmp/inspect.hex"
+grep -q "hex wire blocks: 2" "$tmp/inspect.hex" || fail "inspect hi.hex summary missing"
+grep -q "type: ASCII (0x40)" "$tmp/inspect.hex" || fail "inspect hi.hex header missing"
+python3 -m cassio inspect -i hi.txt | grep -q "clean CasFile text" \
+    || fail "inspect hi.txt output differs"
+python3 -m cassio inspect -i hi.raw | grep -q "block gaps: 1" \
+    || fail "inspect hi.raw output differs"
+
 unit_out=$(python3 -m unittest discover -s cassio/tests -t . 2>&1) \
     || fail "unit tests failed"
-printf '%s\n' "$unit_out" | grep -Eq '^Ran 158 tests in [0-9.]+s$' \
+printf '%s\n' "$unit_out" | grep -Eq '^Ran 163 tests in [0-9.]+s$' \
     || fail "unexpected unit test count: $unit_out"
 last_line=$(printf '%s\n' "$unit_out" | tail -n 1)
 case "$last_line" in
@@ -128,4 +137,4 @@ case "$last_line" in
     *) fail "unit tests did not finish OK: $last_line" ;;
 esac
 
-echo "ok: legacy golden, hi.raw -> unframe -> hi.hex, clean hi.txt <-> hi.hex, frame/ticks round-trip, fake load; 158 tests OK"
+echo "ok: legacy golden, hi.raw -> unframe -> hi.hex, clean hi.txt <-> hi.hex, frame/ticks round-trip, fake load; 163 tests OK"
