@@ -240,32 +240,33 @@ class PigpioSendTests(unittest.TestCase):
                 ("wave_clear",),
                 ("wave_add_generic", 2),
                 ("wave_create",),
+                ("wave_add_generic", 2),
+                ("wave_create",),
                 ("wave_add_generic", 4146),
                 ("wave_create",),
-                ("wave_chain", [255, 0, 1, 255, 1, 0, 8, 2, 255, 0, 1, 255, 1, 32, 0]),
-                ("wave_tx_busy",),
-                ("wave_delete", 2),
-                ("wave_add_generic", 4146),
-                ("wave_create",),
-                ("wave_chain", [255, 0, 1, 255, 1, 0, 8, 3, 255, 0, 1, 255, 1, 32, 0]),
+                ("wave_chain", [255, 0, 1, 255, 1, 0, 8, 3, 255, 0, 2, 255, 1, 32, 0]),
                 ("wave_tx_busy",),
                 ("wave_delete", 3),
+                ("wave_add_generic", 4146),
+                ("wave_create",),
+                ("wave_chain", [255, 0, 1, 255, 1, 0, 8, 4, 255, 0, 2, 255, 1, 32, 0]),
+                ("wave_tx_busy",),
+                ("wave_delete", 4),
                 ("wave_clear",),
                 ("stop",),
             ],
         )
+        one_bit = [FakePulse(mask, 0, 500), FakePulse(0, mask, 500)]
+        self.assertEqual(pi.added[0], one_bit)
+        self.assertEqual(pi.added[1], one_bit)
         self.assertEqual(
-            pi.added[0],
-            [FakePulse(mask, 0, 500), FakePulse(0, mask, 500)],
-        )
-        self.assertEqual(
-            pi.added[1][:10],
+            pi.added[2][:10],
             [FakePulse(mask, 0, 250), FakePulse(0, mask, 250)] * 4
             + [FakePulse(mask, 0, 500), FakePulse(0, mask, 500)],
         )
-        self.assertEqual(len(pi.added[1]), 4146)
         self.assertEqual(len(pi.added[2]), 4146)
-        self.assertEqual(pi.stopped, True)
+        self.assertEqual(len(pi.added[3]), 4146)
+        self.assertTrue(pi.stopped)
 
     def test_send_requires_daemon(self) -> None:
         pi = FakePi(connected=False)
@@ -330,13 +331,16 @@ class CaptureSessionTests(unittest.TestCase):
         session.record(False, 50)
         self.assertEqual(session.ticks, [0, 20, 30])
 
-    def test_timeout_while_armed(self) -> None:
+    def test_timeout_while_armed_completes_without_edges(self) -> None:
         session = _CaptureSession()
         session.add_baseline(0)
         session.record(True, 10)
+        session.record(True, 20)
 
-        with self.assertRaises(TimeoutError):
-            session.wait(0.001)
+        self.assertEqual(session.state, "done")
+        self.assertEqual(session.ticks, [0])
+        self.assertEqual(session.edge_count, 0)
+        session.wait(0.001)
 
     def test_stray_signal_fails_loudly(self) -> None:
         session = _CaptureSession()
@@ -517,10 +521,13 @@ class PigpioCaptureTests(unittest.TestCase):
         pi = FakePi()
         transport = PigpioTransport()
 
+        def fake_write(payload: str) -> None:
+            pi.emit(TIMEOUT, 500)
+            pi.emit(TIMEOUT, 600)
+
         with fake_pigpio(pi), \
-                mock.patch.object(transport, "_write"), \
-                mock.patch("cassio.transport.time.sleep"), \
-                mock.patch("cassio.transport._CaptureSession.wait"):
+                mock.patch.object(transport, "_write", side_effect=fake_write), \
+                mock.patch("cassio.transport.time.sleep"):
             with self.assertRaisesRegex(RuntimeError, "no capture events"):
                 transport.capture("CAS1:TEST")
 

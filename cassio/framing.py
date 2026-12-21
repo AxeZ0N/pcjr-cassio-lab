@@ -13,8 +13,9 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Iterator, Sequence
 from enum import IntEnum
-from functools import wraps
 from itertools import chain, islice
+
+# Python 3.11 compatibility: the Pi runs 3.11, before itertools.batched.
 try:
     from itertools import batched
 except ImportError:
@@ -24,8 +25,6 @@ except ImportError:
         iterator = iter(iterable)
         while batch := tuple(islice(iterator, n)):
             yield batch
-
-import time
 
 from .blocks import PaddedBlock, WIRE_BYTES
 

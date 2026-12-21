@@ -14,9 +14,9 @@ Commands are named for the file boundary they cross:
 The CLI owns file serialization; library functions return blocks, ticks, or
 durations, never formatted output that belongs to a command.
 
-Compatibility note: encode/load below still use the legacy Block and
-parse_container paths; decode is the legacy .raw -> .txt path. They migrate
-to this command matrix in the CLI step.
+Compatibility note: encode/decode below still use the legacy Block,
+parse_container, and .raw paths; load has migrated to PaddedBlock. All
+commands migrate to this matrix in the CLI step.
 """
 
 import argparse
@@ -49,36 +49,7 @@ def load_py(infile: str, transport: Transport) -> None:
     print(f"Expected tx time: {transport.expected_s:.3f}", file=sys.stderr)
 
 
-def save_py(infile: str, mode: str, outfile: str, transport: Transport) -> None:
-    """
-    Minimal PCjr -> transport.capture path -> .hex; full CLI composition 
-    and output migration follow in the CLI step.
-    """
-    raw = transport.capture(infile, mode)
-    print(raw)
-    exit()
-
 def decode_py(infile: str, outfile: str, stop_after: str) -> None:
-    """
-    New decode
-    .hex -> PaddedBlock -> unpad -> CasFile -> .txt
-    """
-    with open(infile, 'r') as f:
-        lines = f.read().splitlines()
-
-    blks = []
-    for line in lines:
-        blks += [PaddedBlock.from_hex(line)]
-
-    unpad = [blks[0].unpad_header()] + [b.unpad_data() for b in blks[1:]]
-
-    cf = casfile.CasFile.from_blocks(unpad)
-
-    with open(outfile, 'w') as f:
-        f.write(cf.to_txt())
-
-
-def _decode_py(infile: str, outfile: str, stop_after: str) -> None:
     """
     Legacy .raw -> .txt decode path; replaced by unframe + decode in the CLI
     step.
@@ -141,18 +112,6 @@ def _decode_py(infile: str, outfile: str, stop_after: str) -> None:
 
 def encode_py(infile: str, outfile: str) -> None:
     """
-    New encode
-    .txt -> CasFile -> HeaderBlock|DataBlock -> PaddedBlock -> .hex
-    """
-    with open(infile, 'r') as f: lines = f.read()
-    cf = casfile.CasFile.from_txt(lines)
-    padded = [b.pad() for b in cf.to_blocks()]
-    with open(outfile, 'w') as f: 
-        for b in padded: f.write(b.to_hex()+'\n')
-
-
-def _encode_py(infile: str, outfile: str) -> None:
-    """
     Legacy .txt -> .hex path using parse_container and the temporary old block
     encoder; migrates to CasFile and PaddedBlock in the CLI step.
     """
@@ -178,19 +137,17 @@ def build_parser() -> argparse.ArgumentParser:
 
     tx_parser = argparse.ArgumentParser(add_help=False)
     tx_parser.add_argument("--fake", action="store_true", default=False)
-    tx_parser.add_argument("--mode", default="A")
 
     decode_parser = argparse.ArgumentParser(add_help=False)
     decode_parser.add_argument("--stop-after", default=None, type=str)
 
-    commands.add_parser("encode", help="decode .raw -> .hex",
+    commands.add_parser("encode", help="encode .txt -> .hex",
                         parents=[io_parser])
-    commands.add_parser("decode", help="encode .txt -> .hex",
+    commands.add_parser("decode", help="decode legacy .raw -> .txt "
+                        "(CLI composition pending)",
                         parents=[io_parser, decode_parser])
 
     commands.add_parser("load", help="load .hex -> PCjr",
-                        parents=[io_parser, tx_parser])
-    commands.add_parser("save", help="save PCjr -> .hex (--raw optional)", 
                         parents=[io_parser, tx_parser])
 
 
@@ -216,9 +173,6 @@ def main() -> None:
     elif args.command == "load":
         transport: Transport = FakeTransport() if args.fake else PigpioTransport()
         return load_py(args.infile, transport)
-    elif args.command == "save":
-        transport: Transport = FakeTransport() if args.fake else PigpioTransport()
-        return save_py(args.infile, args.mode, args.outfile, transport)
 
 
 if __name__ == "__main__":

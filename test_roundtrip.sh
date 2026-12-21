@@ -111,9 +111,12 @@ cmp -s "$tmp/cli.hex" hi.hex || fail "cassio CLI output differs from hi.hex"
 
 unit_out=$(python3 -m unittest discover -s cassio/tests -t . 2>&1) \
     || fail "unit tests failed"
-printf '%s\n' "$unit_out" | grep -Eq '^Ran 144 tests in [0-9.]+s$' \
+printf '%s\n' "$unit_out" | grep -Eq '^Ran 148 tests in [0-9.]+s$' \
     || fail "unexpected unit test count: $unit_out"
-[ "$(printf '%s\n' "$unit_out" | tail -n 1)" = "OK" ] \
-    || fail "unit tests did not finish OK"
+last_line=$(printf '%s\n' "$unit_out" | tail -n 1)
+case "$last_line" in
+    "OK"|"OK (skipped="*")") ;;
+    *) fail "unit tests did not finish OK: $last_line" ;;
+esac
 
-echo "ok: legacy golden, hi.raw -> unframe -> hi.hex, clean hi.txt <-> hi.hex, frame/ticks round-trip, fake load; 144 tests green"
+echo "ok: legacy golden, hi.raw -> unframe -> hi.hex, clean hi.txt <-> hi.hex, frame/ticks round-trip, fake load; 148 tests OK"

@@ -15,7 +15,9 @@ from __future__ import annotations
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from itertools import islice, pairwise
+from typing import TextIO
 
+# Python 3.11 compatibility: the Pi runs 3.11, before itertools.batched.
 try:
     from itertools import batched
 except ImportError:
@@ -25,8 +27,6 @@ except ImportError:
         iterator = iter(iterable)
         while batch := tuple(islice(iterator, n)):
             yield batch
-
-from typing import TextIO
 
 from .framing import (
     BLOCK_BITS,

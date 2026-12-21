@@ -212,7 +212,7 @@ class CasFile:
 
 
 # TEMPORARY compatibility path: CLI encode/decode still use these until CLI
-# migrates in step 6. Delete after that move.
+# composition migrates them. Delete after that move.
 
 
 def render_container(file: CasFile) -> str:

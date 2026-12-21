@@ -11,13 +11,13 @@ transport contract.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
-
 import threading
 import time
+from collections.abc import Sequence
 
 from . import framing
 from .blocks import PaddedBlock
+
 
 class Transport:
     """Hardware-independent interface for cassette I/O."""
@@ -30,7 +30,6 @@ class Transport:
         # measured" (FakeTransport always leaves it None).
         self.expected_s: float | None = None
         self.actual_s: float | None = None
-
 
     def send(self, blocks: Sequence[PaddedBlock]) -> None:
         """Play wire blocks to the PCjr cassette input."""
@@ -45,9 +44,6 @@ class Transport:
 
     def _capture(self, name: str, mode: str = "A") -> list[int]:
         raise NotImplementedError("transport.capture")
-
-    def make_loop(self, wid: int, count: int) -> list[int]:
-        return [255, 0, wid, 255, 1, *count.to_bytes(2, 'little')]
 
     def _send(self, blocks: Sequence[PaddedBlock]) -> None:
         raise NotImplementedError("transport.send")
@@ -84,6 +80,11 @@ def _add_wave(pi, mask: int, durations: Sequence[int]) -> int:
     return wid
 
 
+def _wave_loop(wid: int, count: int) -> list[int]:
+    """Build a pigpio wave-chain command that repeats wave ``wid``."""
+    return [255, 0, wid, 255, 1, *count.to_bytes(2, "little")]
+
+
 class _CaptureSession:
     """State machine and tick buffer for one hardware capture."""
 
@@ -97,23 +98,27 @@ class _CaptureSession:
     def add_baseline(self, tick: int) -> None:
         self.ticks.append(tick)
 
+    def _finish(self) -> None:
+        self.state = "done"
+        self._done.set()
+
     def record(self, timed_out: bool, tick: int) -> None:
         if self.state == "syncing":
             if timed_out:
                 self.state = "armed"
             else:
                 self._error = "Stray signal detected before idle baseline"
-                self.state = "done"
-                self._done.set()
+                self._finish()
         elif self.state == "armed":
-            if not timed_out:
+            if timed_out:
+                self._finish()
+            else:
                 self.ticks.append(tick)
                 self.edge_count += 1
                 self.state = "recording"
         elif self.state == "recording":
             if timed_out:
-                self.state = "done"
-                self._done.set()
+                self._finish()
             else:
                 self.ticks.append(tick)
                 self.edge_count += 1
@@ -153,8 +158,8 @@ class PigpioTransport(Transport):
             rc = pi.set_mode(self.send_pin, pigpio.OUTPUT)
             if rc != 0:
                 raise RuntimeError(
-                        f"set_mode(GPIO{self.send_pin}, OUTPUT) failed: {rc}"
-                        )
+                    f"set_mode(GPIO{self.send_pin}, OUTPUT) failed: {rc}"
+                )
 
             # PCjrIRSender uses the same wave engine and clears all waves, so
             # audio waves must be created after the LOAD keystrokes.
@@ -199,10 +204,12 @@ class PigpioTransport(Transport):
         mask = 1 << self.send_pin
         leader = framing.leader_durations()
         trailer = framing.trailer_durations()
-        one_bit = _add_wave(pi, mask, leader[:2])
+        halves_per_bit = framing.HALVES_PER_BIT
+        pilot = _add_wave(pi, mask, leader[:halves_per_bit])
+        tail = _add_wave(pi, mask, trailer[:halves_per_bit])
         return (
-            self.make_loop(one_bit, len(leader) // 2),
-            self.make_loop(one_bit, len(trailer) // 2),
+            _wave_loop(pilot, len(leader) // halves_per_bit),
+            _wave_loop(tail, len(trailer) // halves_per_bit),
         )
 
     def _capture(self, name: str, mode: str = "A") -> list[int]:
@@ -213,7 +220,7 @@ class PigpioTransport(Transport):
             raise RuntimeError("pigpiod not running; run: sudo pigpiod")
 
         session = _CaptureSession()
-        had_error = False
+        failed = False
         try:
             rc = pi.set_mode(self.capture_pin, pigpio.INPUT)
             if rc != 0:
@@ -256,34 +263,37 @@ class PigpioTransport(Transport):
             ticks.append(pi.get_current_tick())
             return ticks
         except BaseException:
-            had_error = True
+            failed = True
             raise
         finally:
-            cleanup_errors: list[str] = []
-            cleanup_calls = (
-                (
-                    f"set_watchdog(GPIO{self.capture_pin}, 0)",
-                    lambda: pi.set_watchdog(self.capture_pin, 0),
-                ),
-                (
-                    f"set_glitch_filter(GPIO{self.capture_pin}, 0)",
-                    lambda: pi.set_glitch_filter(self.capture_pin, 0),
-                ),
-            )
-            for label, call in cleanup_calls:
-                try:
-                    rc = call()
-                except Exception as exc:
-                    cleanup_errors.append(f"{label} raised: {exc}")
-                else:
-                    if rc != 0:
-                        cleanup_errors.append(f"{label} failed: {rc}")
-            try:
-                pi.stop()
-            except Exception as exc:
-                cleanup_errors.append(f"stop raised: {exc}")
-            if cleanup_errors and not had_error:
+            cleanup_errors = self._cleanup_capture(pi)
+            if cleanup_errors and not failed:
                 raise RuntimeError("; ".join(cleanup_errors))
+
+    def _cleanup_capture(self, pi) -> list[str]:
+        """Disable capture resources, stop the client, and return errors."""
+        errors: list[str] = []
+        calls = (
+            ("set_watchdog", lambda: pi.set_watchdog(self.capture_pin, 0)),
+            (
+                "set_glitch_filter",
+                lambda: pi.set_glitch_filter(self.capture_pin, 0),
+            ),
+        )
+        for name, call in calls:
+            label = f"{name}(GPIO{self.capture_pin}, 0)"
+            try:
+                rc = call()
+            except Exception as exc:
+                errors.append(f"{label} raised: {exc}")
+            else:
+                if rc != 0:
+                    errors.append(f"{label} failed: {rc}")
+        try:
+            pi.stop()
+        except Exception as exc:
+            errors.append(f"stop raised: {exc}")
+        return errors
 
     def _write(self, payload: str) -> None:
         from pycjr import PCjrEmulator
@@ -299,6 +309,7 @@ class PigpioTransport(Transport):
 
 class FakeTransport(Transport):
     """In-memory transport for tests, implemented without hardware."""
+
     def __init__(self, ticks: Sequence[int] = ()) -> None:
         super().__init__()
         self.sent: list[list[PaddedBlock]] = []

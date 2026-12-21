@@ -11,11 +11,11 @@ Done:
   as `hi.legacy.txt`; clean `hi.txt` regenerated from `hi.hex`.
 - [x] Raw + unframe: tick-only `.raw` I/O, normalization/glitch rule, and
   `unframe`; `hi.raw` yields the two `PaddedBlock`s in `hi.hex`.
+- [x] Frame + transport: framing phase helpers, `frame`, `estimate`,
+  `PigpioTransport` send/capture returning ticks, `FakeTransport`, minimal
+  `cli.load` migration; send and capture validated on real hardware.
 
 Next:
-- [ ] **Frame + transport:** framing phase helpers, `frame`, `estimate`,
-  `PigpioTransport` send/capture returning ticks, `FakeTransport`, minimal
-  `cli.load` migration.
 - [ ] Capture fresh fixtures: `empty`, `ascii`, `token`, `full`, `full+1`, `multi`
   using the validated transport/raw path.
 - [ ] **CLI matrix:** `encode`, `decode`, `frame`, `unframe`, `save`, `load`,
@@ -29,15 +29,15 @@ Prime reference: root `hi.raw`, `hi.legacy.txt`, clean `hi.txt`, `hi.hex`.
 `hi.raw` and `hi.hex` are immutable; `hi.legacy.txt` preserves the old legacy
 decode output before clean regeneration.
 
-**Now:** step 5, frame + transport: framing phase helpers, `bits_to_durations`,
-`frame`, `Transport`/`estimate` on `PaddedBlock`s, `PigpioTransport`
-send/capture returning ticks, `FakeTransport`, and the minimal `cli.load`
-migration. Keep the legacy decoder in `test_roundtrip.sh` as the oracle for
-`hi.legacy.txt` until CLI composition removes it.
+**Now:** step 6, fresh fixtures: capture `empty`, `ascii`, `token`, `full`,
+`full+1`, `multi` with the validated transport/raw path one at a time into
+`fixtures/<name>/<name>.{raw,txt,hex}` with `source.bas`/`source.txt` and a row
+in `fixtures/MANIFEST.md`; minimum pass first, then lock each gate before the
+next.
 
-**Then:** capture fixtures with the validated transport/raw path one at a time,
-minimum pass first, then lock each gate before the next; then CLI composition,
-multi-block/format.
+**Then:** finish CLI composition, multi-block/format. Keep the legacy decoder in
+`test_roundtrip.sh` as the oracle for `hi.legacy.txt` until CLI composition
+removes it.
 
 | Fixture | Definition | Capture command |
 |---|---|---|
@@ -49,8 +49,8 @@ multi-block/format.
 | `multi` | larger than one block | `SAVE "CAS1:MULTI", A` |
 
 Each capture produces `.raw`, clean `.txt`, and `.hex` under
-`fixtures/<name>/`, plus a manifest row with the exact PCjr command and source
-program. Fresh fixtures use the validated transport/raw path: actual capture
+`fixtures/<name>/` as `<name>.{raw,txt,hex}`, plus a row in
+`fixtures/MANIFEST.md` with the exact PCjr command and source program. Fresh fixtures use the validated transport/raw path: actual capture
 ticks from `PigpioTransport.capture` (`save.py` remains the frozen legacy
 capture reference for actual `.raw` evidence), normalized and unframed; the
 future `cassio save` writes `.hex` by default and preserves actual `.raw`
@@ -164,8 +164,8 @@ One row per acceptance gate. `status`: `locked`, `next`, `open`, `blocked`,
 | RAW-01 | capture | `tick_us,level`; integer ticks strictly increasing; level 0/1 syntax only, ignored | `hi.raw` | next | new capture format |
 | RAW-02 | capture | split on inter-edge gap >= 450 ms | `hi.raw` | next | `multi.raw` gap evidence |
 | RAW-03 | capture | pulses < 150 us pruned by removing both bounding ticks and merging neighbors; baseline tick preserved | `test.raw.test` | next | new glitch rule |
-| FRM-01 | framing | `frame`: 4096 leader one-halves, 2 zero-halves sync, 4144 wire halves (259 bytes MSB-first), 64 trailer one-halves, one 450000 us gap between blocks; empty yields none | `hi.hex` | next | format disproved |
-| FRM-02 | framing | `unframe(frame(blocks)) == blocks`; `bits_to_durations` maps each 0/1 bit to two equal 250/500 us halves | `hi.hex` | next | format change |
+| FRM-01 | framing | `frame`: 4096 leader one-halves, 2 zero-halves sync, 4144 wire halves (259 bytes MSB-first), 64 trailer one-halves, one 450000 us gap between blocks; empty yields none | `hi.hex` | locked | format disproved |
+| FRM-02 | framing | `unframe(frame(blocks)) == blocks`; `bits_to_durations` maps each 0/1 bit to two equal 250/500 us halves | `hi.hex` | locked | format change |
 | DEC-01 | decode | leader is a run of one-halves before the first zero-half, minimum 1024 bits; odd counts harmless (2048 one-bits in `hi.raw`) | `hi.raw` | next | format disproved |
 | DEC-02 | decode | sync bit `0`, sync byte `0x16` | `hi.raw` | next | format disproved |
 | DEC-03 | decode | CRC residue `0x1d0f` | `hi.raw` | next | format disproved |
@@ -180,9 +180,9 @@ One row per acceptance gate. `status`: `locked`, `next`, `open`, `blocked`,
 | BLK-01 | block | `PaddedBlock`: 259 wire bytes = sync `0x16` + 256 padded bytes + 2 CRC bytes | `hi.hex` | locked | format disproved |
 | BLK-02 | block | block CRC verified on construction | `hi.hex` | locked | format disproved |
 | ENC-01 | encode | one record, 1-254 bytes, `last=True`; canonical `.txt` <-> `.hex` exact inverse | `hi.txt` | locked | `full` / `full+1` |
-| TX-01 | transport | `estimate == sum(frame(blocks)) / 1e6` including gaps; empty `send` raises; `FakeTransport` records `PaddedBlock`s and returns tick lists with `actual_s is None` | `hi.hex` | next | transport contract change |
-| TX-02 | transport | Pigpio send chains framing-derived pilot loop + per-block body tx + trailer loop, sleeps `block_gap_us()`, checks rcs, cleans waves; half durations alternate high/low pulses | `hi.hex` | next | hardware send path change |
-| TX-03 | transport | capture states `syncing -> armed -> recording -> done`; 40 us glitch, 500 ms watchdog, 10 s timeout; stray/timeout/no-edge fail loudly; returns baseline + edges + closing tick; teardown always clears filter/watchdog and stops client | `test.raw.test` | next | hardware capture evidence change |
+| TX-01 | transport | `estimate == sum(frame(blocks)) / 1e6` including gaps; empty `send` raises; `FakeTransport` records `PaddedBlock`s and returns tick lists with `actual_s is None` | `hi.hex` | locked | transport contract change |
+| TX-02 | transport | Pigpio send chains framing-derived pilot loop + per-block body tx + trailer loop, sleeps `block_gap_us()`, checks rcs, cleans waves; half durations alternate high/low pulses | `hi.hex` | locked | hardware send path change |
+| TX-03 | transport | capture states `syncing -> armed -> recording -> done`; 40 us glitch, 500 ms watchdog, 10 s timeout; stray/timeout/no-edge fail loudly; returns baseline + edges + closing tick; teardown always clears filter/watchdog and stops client | `test.raw.test` | locked | hardware capture evidence change |
 | CLI-01 | cli | encode/decode inverse on canonical `.txt`/`.hex`; frame/unframe and save/load semantically inverse; save writes `.hex`, never objects | `hi.*` | next | format change |
 | FIX-01 | fixtures | `empty` decoded and re-encoded | `empty.raw` | open | empty semantics proven |
 | FIX-02 | fixtures | `full` uses max one-block capacity | `full.raw` | open | capacity proven |

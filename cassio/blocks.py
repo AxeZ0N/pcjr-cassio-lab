@@ -130,8 +130,8 @@ class PaddedBlock:
         return "0 " + " ".join(f"0x{byte:x}" for byte in self.wire)
 
 
-# TEMPORARY compatibility path: old encode/load/transport still use these until
-# casfile, transport, and CLI migrate in later steps. Delete after that move.
+# TEMPORARY compatibility path: legacy CLI encode still uses these until CLI
+# composition removes it.
 
 
 def crc_bytes(data: bytes) -> bytes:
