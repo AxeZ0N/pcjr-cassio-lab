@@ -373,7 +373,7 @@ estimate: PaddedBlocks -> frame -> sum(durations) / 1e6
     `actual_s`; `FakeTransport` leaves it `None`.
 - `FakeTransport(ticks=())` records sent `PaddedBlock` lists and capture
   `(name, mode)` calls, returns `list[int]` ticks, and performs no hardware I/O.
-- `PigpioTransport(send_pin=4, capture_pin=3, glitch_us=40, idle_ms=500,
+- `PigpioTransport(send_pin=4, capture_pin=3, glitch_us=40, idle_ms=5000,
   timeout_s=10.0)` owns all hardware behavior; pigpio/pycjr imports stay inside
   its methods and `transport.py` imports no framing constants or timing math.
 - Send contract:
@@ -394,7 +394,9 @@ estimate: PaddedBlocks -> frame -> sum(durations) / 1e6
     an `EITHER_EDGE` callback. Setup calls check nonzero rcs, and teardown
     always disables watchdog/filter and stops the client.
   - Arming sequence mirrors `archive/save.py`: setup -> sleep 0.5 s -> write
-    `SAVE "<name>", <mode>\n` -> sleep 0.5 s -> wait up to `timeout_s`.
+    `SAVE "<name>", <mode>\n` -> sleep 0.5 s -> wait up to `timeout_s` of
+    inactivity (edges reset the wait, so multi-block saves are not cut off by
+    total wall-clock time).
   - Callback state machine: `syncing` waits for the first watchdog timeout
     (idle baseline) before any edge and fails loudly on a stray pre-idle edge;
     `armed` accepts the first edge and enters `recording`, ignoring repeated
@@ -404,8 +406,9 @@ estimate: PaddedBlocks -> frame -> sum(durations) / 1e6
     signal; a completed capture with zero edge ticks is also `RuntimeError`.
   - On success append one closing idle tick via `get_current_tick()` before
     teardown and return ticks only: baseline, captured edges, closing sample.
-    With the 500 ms watchdog, the closing interval normalizes to a terminal gap
-    before teardown. Debug prints are omitted.
+    With the 5000 ms watchdog, the closing interval normalizes to a terminal gap
+    before teardown. The longer idle window also outlasts PCjr inter-record
+    pauses that exceed the 500 ms legacy value. Debug prints are omitted.
 - `frame` produces canonical synthetic `.raw`; `save --raw` preserves actual
   capture ticks. `cli.load_py` parses `PaddedBlock`s and uses the transport; the
   full CLI command matrix is wired, and old `Edge`/`Symbol`/`Block`/legacy raw

@@ -2,6 +2,8 @@ import contextlib
 import io
 import sys
 import tempfile
+import threading
+import time
 import types
 import unittest
 from dataclasses import dataclass
@@ -353,6 +355,28 @@ class CaptureSessionTests(unittest.TestCase):
         self.assertEqual(session.edge_count, 1)
         session.wait(0)
 
+    def test_wait_timeout_resets_on_edge_activity(self) -> None:
+        session = _CaptureSession()
+        session.add_baseline(0)
+        session.record(True, 10)
+
+        def produce() -> None:
+            for tick in range(20, 100, 10):
+                time.sleep(0.02)
+                session.record(False, tick)
+            time.sleep(0.02)
+            session.record(True, 100)
+
+        worker = threading.Thread(target=produce)
+        worker.start()
+        try:
+            session.wait(0.1)
+        finally:
+            worker.join()
+
+        self.assertEqual(session.state, "done")
+        self.assertEqual(session.edge_count, 8)
+
     def test_stray_signal_fails_loudly(self) -> None:
         session = _CaptureSession()
         session.add_baseline(0)
@@ -369,7 +393,7 @@ class PigpioCaptureTests(unittest.TestCase):
         self.assertEqual(transport.send_pin, 4)
         self.assertEqual(transport.capture_pin, 3)
         self.assertEqual(transport.glitch_us, 40)
-        self.assertEqual(transport.idle_ms, 500)
+        self.assertEqual(transport.idle_ms, 5000)
         self.assertEqual(transport.timeout_s, 10.0)
 
     def test_capture_mirrors_save_sequence_and_appends_closing_tick(self) -> None:
@@ -406,7 +430,7 @@ class PigpioCaptureTests(unittest.TestCase):
             [
                 ("set_mode", 3, 0),
                 ("set_glitch_filter", 3, 40),
-                ("set_watchdog", 3, 500),
+                ("set_watchdog", 3, 5000),
                 ("get_current_tick", 100),
                 ("callback", 3, 1),
                 ("get_current_tick", 9000),

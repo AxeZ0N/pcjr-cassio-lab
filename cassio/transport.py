@@ -94,6 +94,7 @@ class _CaptureSession:
         self.state = "syncing"
         self._error: str | None = None
         self._done = threading.Event()
+        self._last_activity = time.monotonic()
 
     def add_baseline(self, tick: int) -> None:
         self.ticks.append(tick)
@@ -113,6 +114,7 @@ class _CaptureSession:
             if not timed_out:
                 self.ticks.append(tick)
                 self.edge_count += 1
+                self._last_activity = time.monotonic()
                 self.state = "recording"
         elif self.state == "recording":
             if timed_out:
@@ -120,12 +122,21 @@ class _CaptureSession:
             else:
                 self.ticks.append(tick)
                 self.edge_count += 1
+                self._last_activity = time.monotonic()
 
     def wait(self, timeout: float) -> None:
-        if not self._done.wait(timeout=timeout):
-            raise TimeoutError(
-                f"capture timed out while {self.state} after {self.edge_count} edges"
-            )
+        started = time.monotonic()
+        last_activity = max(self._last_activity, started)
+        while not self._done.is_set():
+            now = time.monotonic()
+            last_activity = max(last_activity, self._last_activity)
+            remaining = last_activity + timeout - now
+            if remaining <= 0:
+                raise TimeoutError(
+                    f"capture timed out while {self.state} "
+                    f"after {self.edge_count} edges"
+                )
+            self._done.wait(timeout=remaining)
         if self._error is not None:
             raise RuntimeError(self._error)
 
@@ -138,7 +149,7 @@ class PigpioTransport(Transport):
         send_pin: int = 4,
         capture_pin: int = 3,
         glitch_us: int = 40,
-        idle_ms: int = 500,
+        idle_ms: int = 5000,
         timeout_s: float = 10.0,
     ) -> None:
         super().__init__(send_pin=send_pin, capture_pin=capture_pin)
