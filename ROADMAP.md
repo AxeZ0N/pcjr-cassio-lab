@@ -15,7 +15,9 @@ Done:
   `PigpioTransport` send/capture returning ticks, `FakeTransport`, minimal
   `cli.load` migration; send and capture validated on real hardware.
 - [x] CLI composition: `encode`, `decode`, `frame`, `unframe`, `save`,
-  `load`, `inspect`; `save --raw`; legacy helpers removed.
+  `load`, `inspect`; `save --raw`; legacy helpers removed. `inspect` lives in
+  its own module with per-class raw pulse summaries; parser options are fully
+  opt-in per command.
 
 Next:
 - [ ] Capture fresh fixtures (shelved at `fixture-checkpoint`): `empty`, `ascii`,
@@ -29,11 +31,12 @@ Prime reference: root `hi.raw`, `hi.legacy.txt`, clean `hi.txt`, `hi.hex`.
 `hi.raw` and `hi.hex` are immutable; `hi.legacy.txt` preserves the old legacy
 decode output before clean regeneration.
 
-**Now:** step 7 CLI composition is complete; fresh fixtures remain shelved at
-`fixture-checkpoint`. Next up is multi-block chaining / binary-safe `.cas` and
-the format spec. When fixtures resume, capture them one at a time into
-`fixtures/<name>/<name>.{raw,txt,hex}` with `source.bas`/`source.txt` and a row
-in `fixtures/MANIFEST.md`, locking each gate before the next.
+**Now:** step 7 CLI composition and its docs are closed; step 6 fresh fixtures
+remain shelved at `fixture-checkpoint`. Next up is multi-block chaining /
+binary-safe `.cas` and the format spec. When fixtures resume, capture them one
+at a time into `fixtures/<name>/<name>.{raw,txt,hex}` with
+`source.bas`/`source.txt` and a row in `fixtures/MANIFEST.md`, locking each
+gate before the next.
 
 | Fixture | Definition | Capture command |
 |---|---|---|
@@ -49,8 +52,8 @@ Each capture produces `.raw`, clean `.txt`, and `.hex` under
 `fixtures/MANIFEST.md` with the exact PCjr command and source program. Fresh fixtures use the validated transport/raw path: actual capture
 ticks from `PigpioTransport.capture` (`save.py` remains the frozen legacy
 capture reference for actual `.raw` evidence), normalized and unframed; the
-future `cassio save` writes `.hex` by default and preserves actual `.raw`
-evidence with `--raw`.
+`cassio save` writes `.hex` by default and preserves actual `.raw` evidence
+with `--raw`.
 
 ## Commands
 
@@ -82,7 +85,8 @@ annoying.
   commands name their boundary, and the CLI owns serialization.
 - Module owners: `blocks.py` owns blocks and `.hex`; `framing.py` owns timing;
   `raw.py` owns `.raw` I/O and normalization; `casfile.py` owns logical
-  containers and `.txt`; `transport.py` owns hardware; `cli.py` composes them.
+  containers and `.txt`; `transport.py` owns hardware; `inspect.py` owns
+  human-readable views; `cli.py` composes them.
 - One behavior change per commit. Unproven behavior fails loudly.
 
 ## Formats
@@ -157,17 +161,17 @@ One row per acceptance gate. `status`: `locked`, `next`, `open`, `blocked`,
 
 | id | area | gate | min_fixture | status | retire_when |
 |---|---|---|---|---|---|
-| RAW-01 | capture | `tick_us,level`; integer ticks strictly increasing; level 0/1 syntax only, ignored | `hi.raw` | next | new capture format |
-| RAW-02 | capture | split on inter-edge gap >= 450 ms | `hi.raw` | next | `multi.raw` gap evidence |
-| RAW-03 | capture | pulses < 150 us pruned by removing both bounding ticks and merging neighbors; baseline tick preserved | `test.raw.test` | next | new glitch rule |
+| RAW-01 | capture | `tick_us,level`; integer ticks strictly increasing; level 0/1 syntax only, ignored | `hi.raw` | locked | new capture format |
+| RAW-02 | capture | split on inter-edge gap >= 450 ms | `hi.raw` | locked | `multi.raw` gap evidence |
+| RAW-03 | capture | pulses < 150 us pruned by removing both bounding ticks and merging neighbors; baseline tick preserved | `test.raw.test` | locked | new glitch rule |
 | FRM-01 | framing | `frame`: 4096 leader one-halves, 2 zero-halves sync, 4144 wire halves (259 bytes MSB-first), 64 trailer one-halves, one 450000 us gap between blocks; empty yields none | `hi.hex` | locked | format disproved |
 | FRM-02 | framing | `unframe(frame(blocks)) == blocks`; `bits_to_durations` maps each 0/1 bit to two equal 250/500 us halves | `hi.hex` | locked | format change |
-| DEC-01 | decode | leader is a run of one-halves before the first zero-half, minimum 1024 bits; odd counts harmless (2048 one-bits in `hi.raw`) | `hi.raw` | next | format disproved |
-| DEC-02 | decode | sync bit `0`, sync byte `0x16` | `hi.raw` | next | format disproved |
-| DEC-03 | decode | CRC residue `0x1d0f` | `hi.raw` | next | format disproved |
-| DEC-04 | decode | trailer >= 30 one-bits | `hi.raw` | next | capture evidence |
+| DEC-01 | decode | leader is a run of one-halves before the first zero-half, minimum 1024 bits; odd counts harmless (2048 one-bits in `hi.raw`) | `hi.raw` | locked | format disproved |
+| DEC-02 | decode | sync bit `0`, sync byte `0x16` | `hi.raw` | locked | format disproved |
+| DEC-03 | decode | CRC residue `0x1d0f` | `hi.raw` | locked | format disproved |
+| DEC-04 | decode | trailer >= 30 one-bits | `hi.raw` | locked | capture evidence |
 | DEC-05 | decode | `hi.raw` -> unframe -> decode matches clean `hi.txt` byte-for-byte; `hi.legacy.txt` frozen | `hi.raw` | locked | format change |
-| DEC-06 | decode | `UNKNOWN` / unexpected `IDLE` is fatal | `hi.raw` | next | dirty-capture evidence |
+| DEC-06 | decode | `UNKNOWN` / unexpected `IDLE` is fatal | `hi.raw` | locked | dirty-capture evidence |
 | HDR-01 | header | marker `0xa5` | `hi.raw` | locked | `0xa5` meaning disproved |
 | HDR-02 | header | exactly 17 bytes | `hi.raw` | locked | new header variant |
 | HDR-03 | header | type is a known `FileType` | `hi.raw` | locked | new type byte |

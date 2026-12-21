@@ -18,8 +18,9 @@ is in `docs/cassette-io-report.md`.
 | `load.py` | Replays a two-line `.hex` file into the PCjr on GPIO 4. |
 | `decoder.py` | Edge capture (`.raw` or stdin) → header, payload, CRC, blocks. |
 | `save.py` | Captures PCjr `SAVE` edges as `tick,level` CSV on stdout. |
+| `cassio/` | Cassette core CLI: `encode`, `decode`, `frame`, `unframe`, `save`, `load`, `inspect`. |
 | `pycjr.py` | PCjr IR keyboard emulator and probe harness. |
-| `test_roundtrip.sh` | Smoke test: `hi.raw` → text → blocks must match `hi.txt` / `hi.hex`. |
+| `test_roundtrip.sh` | Smoke test: `hi.raw`, `.txt`, `.hex`, framing, and CLI must agree with golden files. |
 | `ROADMAP.md` | Plan for multi-block files, binary-safe containers, and refactoring. |
 | `hi.txt` | Example container: ASCII BASIC program `1 PRINT "Hello!"`. |
 | `hi.hex` | Encoded `hi.txt`; the input to `load.py`. |

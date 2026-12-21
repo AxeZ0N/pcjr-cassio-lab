@@ -138,9 +138,9 @@ PaddedBlock.wire   exactly 259 bytes: 0x16 + padded[256] + crc[2]
 - `Transport.capture()` returns actual captured ticks (`list[int]`), including
   baseline and closing idle samples for hardware captures. GPIO levels are used
   only to recognize timeout events and are otherwise discarded.
-- No new level or edge wrapper is added in framing, blocks, or transport. Legacy
-  `Edge`, `Symbol`, `Block`, and old raw helpers stay only for the pre-migration
-  CLI/decode path until CLI composition removes them.
+- No new level or edge wrapper is added in framing, blocks, or transport.
+  Legacy `Edge`, `Symbol`, `Block`, and old raw helpers have been removed by
+  CLI composition.
 - Captured evidence `.raw` (`save --raw`) and canonical `.raw` (`frame`) share
   the same writer and syntax; they differ only in origin.
 
@@ -174,7 +174,7 @@ PaddedBlock.wire   exactly 259 bytes: 0x16 + padded[256] + crc[2]
   gap or EOF termination).
 - `DecodeError` for malformed duration streams; `ValueError` for
   block/sync/CRC/padding/length violations.
-- CLI `frame`/`unframe` conversion belongs to the CLI step. `frame` writes
+- CLI `frame`/`unframe` conversion is implemented in the CLI. `frame` writes
   synthetic `.raw` ticks that normalize back to the exact yielded durations:
   baseline tick `0`, a 1 us placeholder first-edge tick, then cumulative frame
   durations (the 0 -> 1 baseline interval is ignored by normalization). CLI
@@ -260,9 +260,9 @@ estimate: PaddedBlocks -> frame -> sum(durations) / 1e6
     With the 500 ms watchdog, the closing interval normalizes to a terminal gap
     before teardown. Debug prints are omitted.
 - `frame` produces canonical synthetic `.raw`; `save --raw` preserves actual
-  capture ticks. Legacy `cli.load_py` migrates minimally to parse `PaddedBlock`s
-  and use the new transport in step 5; the full CLI command matrix and deletion
-  of old `Edge`/`Symbol`/`Block`/legacy raw helpers happen in CLI composition.
+  capture ticks. `cli.load_py` parses `PaddedBlock`s and uses the transport; the
+  full CLI command matrix is wired, and old `Edge`/`Symbol`/`Block`/legacy raw
+  helpers are deleted.
 
 ## Commit order
 
