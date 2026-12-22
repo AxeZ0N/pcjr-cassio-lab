@@ -110,20 +110,47 @@ def unframe_py(infile: str, outfile: str) -> None:
     _write_text(outfile, _render_hex(list(blocks)))
 
 
+def _mode_suffix(mode: str) -> str:
+    """Turn a mode name into the SAVE suffix; token/none means bare SAVE."""
+    if mode.strip().lower() in ("", "none", "token", "tokenized"):
+        return ""
+    return ", " + mode.strip().strip(",").strip().upper()
+
+
+def _resolve_raw_outfile(raw_outfile: str, name: str | None) -> str:
+    """Resolve an explicit --raw path, or derive <NAME>.raw from a bare --raw."""
+    if raw_outfile != "":
+        return raw_outfile
+    if name is None:
+        raise ValueError("--raw without a path requires NAME")
+    return f"{name}.raw"
+
+
 def save_py(
-    name: str,
+    name: str | None,
     outfile: str,
     transport: Transport,
-    mode: str = ", A",
+    mode: str = "A",
     raw_outfile: str | None = None,
-    payload: str = None
+    payload: str | None = None,
 ) -> None:
     """PCjr capture -> optional .raw evidence -> unframe -> .hex."""
-    ticks = transport.capture(name, mode, payload=payload)
+    if payload is not None and name is not None:
+        raise ValueError("save NAME cannot be combined with payload")
+    if payload is None and name is None:
+        raise ValueError("save requires NAME or payload")
+
+    ticks = transport.capture(name or "", _mode_suffix(mode), payload=payload)
     if raw_outfile is not None:
         _write_text(raw_outfile, _render_raw(ticks))
-    blocks = framing.unframe(raw.durations_from_ticks(ticks))
-    _write_text(outfile, _render_hex(list(blocks)))
+        print(f"raw evidence: {raw_outfile}", file=sys.stderr)
+    try:
+        blocks = list(framing.unframe(raw.durations_from_ticks(ticks)))
+    except Exception:
+        if raw_outfile is not None:
+            print(f"raw evidence kept at {raw_outfile}", file=sys.stderr)
+        raise
+    _write_text(outfile, _render_hex(blocks))
 
 
 def inspect_py(infile: str, outfile: str = STDOUT) -> None:
@@ -155,14 +182,30 @@ def build_parser() -> argparse.ArgumentParser:
         commands.add_parser(name, help=help_text, parents=[infile, outfile])
 
     payload = argparse.ArgumentParser(add_help=False)
-    payload.add_argument("--payload", default=None, help="Verbatim command to type")
+    payload.add_argument(
+        "--payload",
+        default=None,
+        help="Verbatim command to type instead of a generated SAVE",
+    )
 
     save = commands.add_parser(
         "save", help="save PCjr -> .hex", parents=[outfile, payload]
     )
-    save.add_argument("name")
-    save.add_argument("--raw", dest="raw_outfile", default=None)
-    save.add_argument("--mode", default=", A", help="Must include comma: ', {mode}'!")
+    save.add_argument("name", nargs="?")
+    save.add_argument(
+        "--raw",
+        dest="raw_outfile",
+        nargs="?",
+        const="",
+        default=None,
+        metavar="PATH",
+        help="Write capture ticks to PATH; bare --raw derives <NAME>.raw",
+    )
+    save.add_argument(
+        "--mode",
+        default="A",
+        help="SAVE mode: A (ASCII), P (protected), or token (bare SAVE)",
+    )
     commands.add_parser(
         "load", help="load .hex -> PCjr", parents=[infile, fake]
     )
@@ -198,16 +241,27 @@ def main() -> None:
     elif args.command == "unframe":
         return unframe_py(args.infile, args.outfile)
     elif args.command == "save":
-        if args.payload is not None:
-            args.name = None
-            args.mode = None
+        if args.payload is not None and args.name is not None:
+            parser.error("save NAME cannot be combined with --payload")
+        if args.payload is None and args.name is None:
+            parser.error("save requires NAME or --payload")
+        try:
+            raw_outfile = (
+                None
+                if args.raw_outfile is None
+                else _resolve_raw_outfile(args.raw_outfile, args.name)
+            )
+        except ValueError as exc:
+            parser.error(str(exc))
+        if args.outfile == STDOUT and raw_outfile == STDOUT:
+            parser.error("-o - and --raw - both write to stdout")
         return save_py(
             args.name,
             args.outfile,
             PigpioTransport(),
             args.mode,
-            args.raw_outfile,
-            payload = args.payload,
+            raw_outfile,
+            payload=args.payload,
         )
     elif args.command == "load":
         transport: Transport = FakeTransport() if args.fake else PigpioTransport()

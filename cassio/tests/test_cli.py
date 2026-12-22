@@ -102,7 +102,8 @@ class SaveCliTests(unittest.TestCase):
             ticks = raw.read_raw(stream)
         transport = FakeTransport(ticks=ticks)
 
-        with tempfile.TemporaryDirectory() as directory:
+        with tempfile.TemporaryDirectory() as directory, \
+                redirect_stderr(io.StringIO()):
             outfile = Path(directory, "hi.hex")
             raw_outfile = Path(directory, "hi.raw")
             cli.save_py(
@@ -122,12 +123,16 @@ class SaveCliTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             outfile = Path(directory, "bad.hex")
             raw_outfile = Path(directory, "bad.raw")
-            with self.assertRaises(DecodeError):
+            stderr = io.StringIO()
+            with self.assertRaises(DecodeError), redirect_stderr(stderr):
                 cli.save_py(
                     "CAS1:BAD", str(outfile), transport,
                     raw_outfile=str(raw_outfile),
                 )
 
+            self.assertIn(
+                f"raw evidence kept at {raw_outfile}", stderr.getvalue()
+            )
             self.assertFalse(outfile.exists())
             self.assertEqual(
                 raw_outfile.read_text(encoding="ascii"),
@@ -150,7 +155,7 @@ class SaveCliTests(unittest.TestCase):
             with mock.patch.object(sys, "argv", argv), \
                     mock.patch.object(
                         cli, "PigpioTransport", return_value=transport
-                    ):
+                    ), redirect_stderr(io.StringIO()):
                 cli.main()
 
             self.assertEqual(outfile.read_text(encoding="ascii"), GOLDEN_HEX)
@@ -165,7 +170,7 @@ class SaveCliTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             outfile = Path(directory, "hi.hex")
             argv = [
-                "cassio", "save", "BINARY",
+                "cassio", "save",
                 "-o", str(outfile),
                 "--payload", payload,
             ]
@@ -180,6 +185,50 @@ class SaveCliTests(unittest.TestCase):
 
             self.assertEqual(outfile.read_text(encoding="ascii"), GOLDEN_HEX)
         self.assertEqual(capture.call_args.kwargs, {"payload": payload})
+
+    def test_main_save_token_mode_sends_bare_save(self) -> None:
+        with (GOLDEN / "hi.raw").open(encoding="ascii") as stream:
+            ticks = raw.read_raw(stream)
+        transport = FakeTransport(ticks=ticks)
+        with tempfile.TemporaryDirectory() as directory:
+            outfile = Path(directory, "hi.hex")
+            argv = [
+                "cassio", "save", "TOKEN",
+                "--mode", "token",
+                "-o", str(outfile),
+            ]
+            with mock.patch.object(sys, "argv", argv), \
+                    mock.patch.object(
+                        cli, "PigpioTransport", return_value=transport
+                    ):
+                cli.main()
+
+        self.assertEqual(transport.capture_calls, [("TOKEN", "")])
+
+    def test_main_save_bare_raw_derives_name(self) -> None:
+        self.assertEqual(cli._resolve_raw_outfile("", "BINARY"), "BINARY.raw")
+        with self.assertRaisesRegex(ValueError, "requires NAME"):
+            cli._resolve_raw_outfile("", None)
+        self.assertEqual(cli._resolve_raw_outfile("out.raw", None), "out.raw")
+
+    def test_save_mode_suffix(self) -> None:
+        self.assertEqual(cli._mode_suffix("A"), ", A")
+        self.assertEqual(cli._mode_suffix(", B"), ", B")
+        self.assertEqual(cli._mode_suffix("P"), ", P")
+        self.assertEqual(cli._mode_suffix("token"), "")
+        self.assertEqual(cli._mode_suffix("none"), "")
+
+    def test_main_save_rejects_name_with_payload(self) -> None:
+        with self.assertRaises(SystemExit), redirect_stderr(io.StringIO()):
+            with mock.patch.object(
+                sys, "argv", ["cassio", "save", "BINARY", "--payload", "x"]
+            ):
+                cli.main()
+
+    def test_main_save_rejects_missing_name_and_payload(self) -> None:
+        with self.assertRaises(SystemExit), redirect_stderr(io.StringIO()):
+            with mock.patch.object(sys, "argv", ["cassio", "save"]):
+                cli.main()
 
 
 class InspectCliTests(unittest.TestCase):
