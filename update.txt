@@ -146,3 +146,32 @@ Verification: 177 tests OK (4 skipped), test_roundtrip.sh passes.
 Open: confirm capture defaults on the live box before the next capture; then
 reopen fixture contracts one at a time (fill byte, header size/tokenized
 length, binary chunks). The WIP patch is preserved, not applied.
+
+Recommended Implementation Order:
+- [ ] 1. Live-box capture pre-check: confirm transport defaults
+  (glitch_us=150, idle_ms=5000, timeout_s=15.0, mode ", A" vs larger worked
+  values) and recreate the extra-bit-after-CRC / stray-pulse / binary issue
+  before trusting or recapturing fixtures.
+- [x] 2. `save` cleanup: optional NAME, `--mode A|P|token`, `--payload` as a
+  complete command, explicit/derived `--raw`, raw-path reporting, stdout
+  conflict check. (8d4ec1b)
+- [x] 3. Data-block contract: MAX 255 bytes, length 0 = 255, 1 = empty,
+  n = n-1; ignore trailing fill on read; canonical 0x00 fill on write.
+  (66de77c)
+- [x] 4. Multi-record CasFile: 255-byte chaining, strict final record 0-254,
+  empty final terminator for 0/multiples of 255, header size preserved
+  metadata, empty `.txt` payload. (a2b6542)
+- [ ] 5. Lock fixture gates one at a time, smallest to largest:
+  empty -> ascii -> full-2 -> full-1 -> full -> full+1 -> multi; generate
+  `.hex`/`.txt` from validated unframe, recapture full/full+1 (offset 140),
+  update manifest and FIX gates.
+- [ ] 6. Token/protected semantics: resolve tokenized length byte vs header
+  size, add type 0xa0, decide `.cas`/`.bin` opaque artifacts; `.txt` remains
+  ASCII-only.
+- [ ] 7. Binary multi-chunk framing: implement 16-chunk MEMORY frame decode/
+  encode with tests, or document as unsupported; gate on trusted capture.
+- [ ] 8. `.cas` binary container and `.bin`/`.tok`/`.bas`/`.bits` formats
+  after fixture contracts settle (CAS-01).
+- [ ] 9. Transfer speed experiments: baud/framing constants and modem pin;
+  deferred until correctness contracts are locked.
+- [ ] 10. Final docs/format spec/gates pass after implementation lands.
