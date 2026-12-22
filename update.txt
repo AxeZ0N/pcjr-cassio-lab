@@ -152,6 +152,12 @@ Recommended Implementation Order:
   (glitch_us=150, idle_ms=5000, timeout_s=15.0, mode ", A" vs larger worked
   values) and recreate the extra-bit-after-CRC / stray-pulse / binary issue
   before trusting or recapturing fixtures.
+  Progress 2026-12-22: A defaults 4/4 clean; B (longer idle/timeout) 3/4 clean;
+  `fullb2` reproduced the trailing-0 artifact at block 1 trailer
+  (`..., 505, 320` us after 60 one-halves); `ascii` calibration clean. Malformed
+  trailer tails are now ignored with a `RuntimeWarning` naming block/offset
+  (`544c3aa`); `fullb2` unframes to the clean full `.hex` hash. Binary
+  multi-chunk issue still not recaptured.
 - [x] 2. `save` cleanup: optional NAME, `--mode A|P|token`, `--payload` as a
   complete command, explicit/derived `--raw`, raw-path reporting, stdout
   conflict check. (8d4ec1b)
