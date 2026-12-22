@@ -33,7 +33,7 @@ Prime reference: `golden/hi.raw`, `golden/hi.legacy.txt`, clean `golden/hi.txt`,
 `golden/hi.raw` and `golden/hi.hex` are immutable; `golden/hi.legacy.txt` preserves the old legacy
 decode output before clean regeneration.
 
-**Now:** step 7 CLI composition is closed and the suite is green (194 tests OK,
+**Now:** step 7 CLI composition is closed and the suite is green (198 tests OK,
 4 fixture skips; `test_roundtrip.sh` passes). The data-block fill rule and record
 chaining are resolved: `unpad_data` ignores trailing fill (length `0` = 255
 bytes, `1` = empty, `n` = `n-1`), `pad` writes canonical `0x00`, and `CasFile`
@@ -189,7 +189,7 @@ One row per acceptance gate. `status`: `locked`, `next`, `open`, `blocked`,
 | DEC-01 | decode | leader is a run of one-halves before the first zero-half, minimum 1024 bits; odd counts harmless (2048 one-bits in `golden/hi.raw`) | `golden/hi.raw` | locked | format disproved |
 | DEC-02 | decode | sync bit `0`, sync byte `0x16` | `golden/hi.raw` | locked | format disproved |
 | DEC-03 | decode | CRC residue `0x1d0f` | `golden/hi.raw` | locked | format disproved |
-| DEC-04 | decode | trailer >= 30 one-bits | `golden/hi.raw` | locked | capture evidence |
+| DEC-04 | decode | trailer >= 60 halves; first 60 must be one-halves; malformed tail durations ignored with RuntimeWarning | `golden/hi.raw` | locked | capture evidence |
 | DEC-05 | decode | `golden/hi.raw` -> unframe -> decode matches clean `golden/hi.txt` byte-for-byte; `golden/hi.legacy.txt` frozen | `golden/hi.raw` | locked | format change |
 | DEC-06 | decode | `UNKNOWN` / unexpected `IDLE` is fatal | `golden/hi.raw` | locked | dirty-capture evidence |
 | HDR-01 | header | marker `0xa5` | `golden/hi.raw` | locked | `0xa5` meaning disproved |

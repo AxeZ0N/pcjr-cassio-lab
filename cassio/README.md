@@ -29,11 +29,14 @@ not a codec.
 - Records chain in 255-byte blocks; the final record is 0..254 bytes, with an
   empty final record when the payload length is 0 or a multiple of 255. Header
   `size` is preserved metadata, not validated against payload length.
+- Decoder trailer values are opaque after the required leading 60 one-halves;
+  malformed tail durations are ignored with a `RuntimeWarning` naming the
+  block and offset.
 - Formats and gates live in `../ROADMAP.md`.
 
 ## Verification
 
-`./test_roundtrip.sh` checks the golden files and runs the unit suite (194
+`./test_roundtrip.sh` checks the golden files and runs the unit suite (198
 tests OK, 4 pending fixture skips).
 
 ## Layout

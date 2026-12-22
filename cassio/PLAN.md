@@ -319,11 +319,17 @@ PaddedBlock.wire   exactly 259 bytes: 0x16 + padded[256] + crc[2]
     (e.g. 1024 bits); odd counts are irrelevant because leader is never paired.
   - first zero-half plus next = sync bit.
   - exactly 259 bytes accumulated through a shift register; mixed pairs fatal.
-  - trailer = one-halves until gap or EOF; require >= 60 halves (30 bits).
+  - trailer = remaining durations until gap or EOF; require >= 60 halves (30
+    bits), and the first 60 halves must be one-halves (400..600 us). Durations
+    after the first 60 are ignored; any non-one tail duration emits a
+    `RuntimeWarning` naming the wire block, trailer half offset, and duration.
+    (The fullb2 capture's trailing `505, 320` us pair warns at half 61 and
+    decodes identically to clean captures; binary's unsegmented chunk data
+    still fails the first-60 check.)
   - gap threshold = 450000 us; EOF terminates the final block.
 - `unframe(frame(blocks)) == blocks` block-for-block. `unframe` also accepts
-  actual capture shapes (odd leader >= minimum, trailer >= 60 halves, trailing
-  gap or EOF termination).
+  actual capture shapes (odd leader >= minimum, trailer >= 60 valid leading
+  halves with warning on malformed tail, trailing gap or EOF termination).
 - `DecodeError` for malformed duration streams; `ValueError` for
   block/sync/CRC/padding/length violations.
 - CLI `frame`/`unframe` conversion is implemented in the CLI. `frame` writes

@@ -1,4 +1,5 @@
 import unittest
+import warnings
 from pathlib import Path
 
 from cassio import framing, raw
@@ -155,6 +156,53 @@ class UnframeGoldenTests(unittest.TestCase):
         blocks = list(framing.unframe(stream))
 
         self.assertEqual(blocks, [PaddedBlock(wire) for wire in wires])
+
+    def test_unframe_clean_trailer_does_not_warn(self) -> None:
+        wire = golden_blocks()[0].wire
+
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            blocks = list(framing.unframe(framed(wire)))
+
+        self.assertEqual(blocks, [PaddedBlock(wire)])
+        self.assertEqual(caught, [])
+
+    def test_unframe_ignores_fullb2_trailer_tail(self) -> None:
+        wire = golden_blocks()[0].wire
+        stream = (
+            framed(wire)
+            + [BLOCK_GAP_US]
+            + framed(wire)
+            + [505, 320]
+            + [BLOCK_GAP_US]
+            + framed(wire)
+        )
+
+        with self.assertWarnsRegex(
+            RuntimeWarning, r"wire block 1 trailer half 61 is 320 us"
+        ):
+            blocks = list(framing.unframe(stream))
+
+        self.assertEqual(blocks, [PaddedBlock(wire)] * 3)
+
+    def test_unframe_ignores_unknown_trailer_tail_duration(self) -> None:
+        wire = golden_blocks()[0].wire
+        stream = framed(wire) + [100]
+
+        with self.assertWarnsRegex(
+            RuntimeWarning, r"wire block 0 trailer half 60 is 100 us"
+        ):
+            blocks = list(framing.unframe(stream))
+
+        self.assertEqual(blocks, [PaddedBlock(wire)])
+
+    def test_rejects_non_one_half_in_canonical_trailer(self) -> None:
+        wire = golden_blocks()[0].wire
+        stream = framed(wire)
+        stream[-1] = BIT_0_US
+
+        with self.assertRaisesRegex(DecodeError, "non-one half in trailer"):
+            list(framing.unframe(stream))
 
 
 class UnframeRejectTests(unittest.TestCase):

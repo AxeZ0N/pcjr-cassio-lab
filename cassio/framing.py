@@ -11,8 +11,9 @@ constants for a both-edge capture.
 
 from __future__ import annotations
 
+import warnings
 from collections.abc import Iterable, Iterator, Sequence
-from itertools import chain, islice
+from itertools import islice
 
 # Python 3.11 compatibility: the Pi runs 3.11, before itertools.batched.
 try:
@@ -42,7 +43,7 @@ def _require(condition: bool, message: str) -> None:
 BIT_0_US = 250
 BIT_1_US = 500
 
-# Framing: the leader and trailer are runs of one bits.
+# Framing: the leader and trailer prefix are runs of one bits.
 PILOT_BITS = 256 * 8
 TRAILER_BITS = 4 * 8
 BLOCK_BITS = 259 * 8
@@ -142,16 +143,6 @@ def _classify_half(duration: int) -> int:
     raise DecodeError(f"unknown half-period: {duration} us")
 
 
-def _split_leader(halves: Iterator[int]) -> tuple[int, Iterator[int]]:
-    """Count leading one-halves; leave the first zero-half in the stream."""
-    leader = 0
-    for half in halves:
-        if half == 0:
-            return leader, chain((half,), halves)
-        leader += 1
-    return leader, halves
-
-
 def _wire_bytes(halves: Sequence[int]) -> bytes:
     """Decode WIRE_BYTES bytes from paired halves, most significant bit first."""
     pairs = list(batched(halves, HALVES_PER_BIT))
@@ -167,26 +158,61 @@ def _wire_bytes(halves: Sequence[int]) -> bytes:
     return bytes(wire)
 
 
-def _decode_block(durations: Sequence[int]) -> PaddedBlock:
-    """Decode one gap-delimited leader/sync/data/trailer segment."""
-    leader, halves = _split_leader(map(_classify_half, durations))
+def _warn_bad_trailer(block_index: int, trailer: Sequence[int]) -> None:
+    """Warn when trailer durations are not canonical one-halves."""
+    bad = [
+        (offset, duration)
+        for offset, duration in enumerate(trailer)
+        if not (BIT_1_RANGE[0] <= duration <= BIT_1_RANGE[1])
+    ]
+    if not bad:
+        return
+    offset, duration = bad[0]
+    more = f" ({len(bad)} bad halves)" if len(bad) > 1 else ""
+    warnings.warn(
+        f"wire block {block_index} trailer half {offset} is {duration} us "
+        f"(expected {BIT_1_RANGE[0]}..{BIT_1_RANGE[1]} us); "
+        f"ignoring malformed trailer{more}",
+        RuntimeWarning,
+        stacklevel=3,
+    )
 
-    # Read every field first; validate them together below.
-    sync = list(islice(halves, HALVES_PER_BIT))
+
+def _decode_block(durations: Sequence[int], block_index: int = 0) -> PaddedBlock:
+    """Decode one gap-delimited leader/sync/data/trailer segment."""
+    leader = 0
+    while leader < len(durations) and _classify_half(durations[leader]) == 1:
+        leader += 1
+
     data_size = HALVES_PER_BYTE * WIRE_BYTES
-    data = list(islice(halves, data_size))
-    trailer = list(halves)
+    sync_start = leader
+    sync_end = min(len(durations), sync_start + HALVES_PER_BIT)
+    data_start = sync_end
+    data_end = min(len(durations), sync_start + HALVES_PER_BIT + data_size)
+    sync = [_classify_half(duration) for duration in durations[sync_start:sync_end]]
+    data = [
+        _classify_half(duration) for duration in durations[data_start:data_end]
+    ]
+    trailer = durations[data_end:]
 
     _require(leader >= MIN_LEADER_HALVES, f"leader too short: {leader} halves")
     _require(sync == [0, 0], "invalid sync bit")
     _require(len(data) == data_size, "truncated block")
-    _require(all(half == 1 for half in trailer), "non-one half in trailer")
     _require(
         len(trailer) >= MIN_TRAILER_HALVES,
         f"trailer too short: {len(trailer)} halves",
     )
+    _require(
+        all(
+            BIT_1_RANGE[0] <= duration <= BIT_1_RANGE[1]
+            for duration in trailer[:MIN_TRAILER_HALVES]
+        ),
+        "non-one half in trailer",
+    )
 
-    return PaddedBlock(_wire_bytes(data))
+    block = PaddedBlock(_wire_bytes(data))
+    _warn_bad_trailer(block_index, trailer)
+    return block
 
 
 def _segments(durations: Iterable[int]) -> Iterator[list[int]]:
@@ -205,5 +231,5 @@ def _segments(durations: Iterable[int]) -> Iterator[list[int]]:
 
 def unframe(durations: Iterable[int]) -> Iterator[PaddedBlock]:
     """Decode normalized edge-to-edge durations into wire blocks."""
-    for segment in _segments(durations):
-        yield _decode_block(segment)
+    for block_index, segment in enumerate(_segments(durations)):
+        yield _decode_block(segment, block_index)
