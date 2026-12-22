@@ -395,9 +395,9 @@ class PigpioCaptureTests(unittest.TestCase):
 
         self.assertEqual(transport.send_pin, 4)
         self.assertEqual(transport.capture_pin, 3)
-        self.assertEqual(transport.glitch_us, 40)
+        self.assertEqual(transport.glitch_us, 150)
         self.assertEqual(transport.idle_ms, 5000)
-        self.assertEqual(transport.timeout_s, 10.0)
+        self.assertEqual(transport.timeout_s, 15.0)
 
     def test_capture_mirrors_save_sequence_and_appends_closing_tick(self) -> None:
         pi = FakePi(tick_values=[100, 9000])
@@ -417,7 +417,7 @@ class PigpioCaptureTests(unittest.TestCase):
         with fake_pigpio(pi), \
                 mock.patch.object(transport, "_write", side_effect=fake_write), \
                 mock.patch("cassio.transport.time.sleep", side_effect=fake_sleep):
-            ticks = transport.capture("CAS1:TEST", "B")
+            ticks = transport.capture("CAS1:TEST", ", B")
 
         self.assertEqual(ticks, [100, 2000, 3000, 9000])
         self.assertEqual(
@@ -432,7 +432,7 @@ class PigpioCaptureTests(unittest.TestCase):
             pi.calls,
             [
                 ("set_mode", 3, 0),
-                ("set_glitch_filter", 3, 40),
+                ("set_glitch_filter", 3, 150),
                 ("set_watchdog", 3, 5000),
                 ("get_current_tick", 100),
                 ("callback", 3, 1),
@@ -605,12 +605,12 @@ class FakeCaptureTests(unittest.TestCase):
     def test_capture_returns_copy_and_records_call(self) -> None:
         transport = FakeTransport(ticks=(10, 20, 30))
 
-        ticks = transport.capture("CAS1:TEST", "B")
+        ticks = transport.capture("CAS1:TEST", ", B")
 
         self.assertEqual(ticks, [10, 20, 30])
-        self.assertEqual(transport.capture_calls, [("CAS1:TEST", "B")])
+        self.assertEqual(transport.capture_calls, [("CAS1:TEST", ", B")])
         ticks.append(40)
-        self.assertEqual(transport.capture("CAS1:TEST", "B"), [10, 20, 30])
+        self.assertEqual(transport.capture("CAS1:TEST", ", B"), [10, 20, 30])
 
     def test_save_load_roundtrip_with_fake_transport(self) -> None:
         blocks = golden_blocks()

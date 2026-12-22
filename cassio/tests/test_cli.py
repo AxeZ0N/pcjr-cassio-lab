@@ -106,7 +106,7 @@ class SaveCliTests(unittest.TestCase):
             outfile = Path(directory, "hi.hex")
             raw_outfile = Path(directory, "hi.raw")
             cli.save_py(
-                "CAS1:HI", str(outfile), transport, mode="B",
+                "CAS1:HI", str(outfile), transport, mode=", B",
                 raw_outfile=str(raw_outfile),
             )
 
@@ -115,7 +115,7 @@ class SaveCliTests(unittest.TestCase):
                 raw_outfile.read_text(encoding="ascii"),
                 (GOLDEN / "hi.raw").read_text(encoding="ascii"),
             )
-        self.assertEqual(transport.capture_calls, [("CAS1:HI", "B")])
+        self.assertEqual(transport.capture_calls, [("CAS1:HI", ", B")])
 
     def test_save_writes_raw_before_unframe_failure(self) -> None:
         transport = FakeTransport(ticks=[0, 1, 1001])
@@ -145,7 +145,7 @@ class SaveCliTests(unittest.TestCase):
                 "cassio", "save", "CAS1:HI",
                 "-o", str(outfile),
                 "--raw", str(raw_outfile),
-                "--mode", "B",
+                "--mode", ", B",
             ]
             with mock.patch.object(sys, "argv", argv), \
                     mock.patch.object(
@@ -155,7 +155,31 @@ class SaveCliTests(unittest.TestCase):
 
             self.assertEqual(outfile.read_text(encoding="ascii"), GOLDEN_HEX)
             self.assertTrue(raw_outfile.is_file())
-        self.assertEqual(transport.capture_calls, [("CAS1:HI", "B")])
+        self.assertEqual(transport.capture_calls, [("CAS1:HI", ", B")])
+
+    def test_main_save_payload_wires_verbatim_payload(self) -> None:
+        with (GOLDEN / "hi.raw").open(encoding="ascii") as stream:
+            ticks = raw.read_raw(stream)
+        transport = FakeTransport(ticks=ticks)
+        payload = 'def seg= &hb860\nbsave "BINARY", 0, &h1000'
+        with tempfile.TemporaryDirectory() as directory:
+            outfile = Path(directory, "hi.hex")
+            argv = [
+                "cassio", "save", "BINARY",
+                "-o", str(outfile),
+                "--payload", payload,
+            ]
+            with mock.patch.object(sys, "argv", argv), \
+                    mock.patch.object(
+                        cli, "PigpioTransport", return_value=transport
+                    ), \
+                    mock.patch.object(
+                        transport, "capture", wraps=transport.capture
+                    ) as capture:
+                cli.main()
+
+            self.assertEqual(outfile.read_text(encoding="ascii"), GOLDEN_HEX)
+        self.assertEqual(capture.call_args.kwargs, {"payload": payload})
 
 
 class InspectCliTests(unittest.TestCase):
@@ -201,12 +225,12 @@ class ParserTests(unittest.TestCase):
             "save", "CAS1:HI",
             "-o", "out.hex",
             "--raw", "out.raw",
-            "--mode", "B",
+            "--mode", ", B",
         ])
         self.assertEqual(args.name, "CAS1:HI")
         self.assertEqual(args.outfile, "out.hex")
         self.assertEqual(args.raw_outfile, "out.raw")
-        self.assertEqual(args.mode, "B")
+        self.assertEqual(args.mode, ", B")
         self.assertFalse(hasattr(args, "fake"))
 
     def test_load_options(self) -> None:

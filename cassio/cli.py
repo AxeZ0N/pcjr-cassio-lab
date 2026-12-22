@@ -114,7 +114,7 @@ def save_py(
     name: str,
     outfile: str,
     transport: Transport,
-    mode: str = "A",
+    mode: str = ", A",
     raw_outfile: str | None = None,
     payload: str = None
 ) -> None:

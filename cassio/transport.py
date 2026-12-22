@@ -334,6 +334,6 @@ class FakeTransport(Transport):
     def _send(self, blocks: Sequence[PaddedBlock]) -> None:
         self.sent.append(list(blocks))
 
-    def _capture(self, name: str, mode: str = "A") -> list[int]:
+    def _capture(self, name: str, mode: str = ", A", payload: str = None) -> list[int]:
         self.capture_calls.append((name, mode))
         return list(self.ticks)
