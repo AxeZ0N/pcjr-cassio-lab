@@ -63,21 +63,29 @@ a single measurement so far (scope ../../pcjr/*, the entire thing)
 has been out of spec with the Tech Ref, and no observed quirks have gone 
 unnamed in the same doc.
 
+I've been piping cassio to check decodes.
+Example:
+`uv run -m cassio unframe -i fixtures/ascii/ascii.raw | uv run -m cassio
+inspect -i -`
+or
+`uv run -m cassio unframe -i fixtures/ascii/ascii.raw | uv run -m cassio
+decode -i -`
+
 Up next: Trying to get fixtures to *.txt
 
 Working:
 empty.raw
 full-2.raw
 ascii.raw
+full-1.raw
+full.raw
+full+1.raw
+multi.raw
 
 Not tried:
 ??
 
 Broken:
-full-1.raw
-full.raw
-full+1.raw
-multi.raw
 binary.raw
 
 Needs cleaning:
@@ -113,4 +121,28 @@ blocks, so it was reduced.
 
 Edited from_blocks in casfile to use multiple records.
 
-Lots and lots of edits. 
+Lots and lots of edits. Tweaked stuff until multi block .raw made it to .txt.
+Not cleanly, still a lot of edge cases.
+
+decoding full-1.raw doesn't print the final newline ('\r') in stdout. Tried
+removing the -1 on unpad_data(), upped MAX_DATA_BYTES to 255. There we go.
+Upping the max by one lets unpad subtract one from the max len (0=256 -> 255
+bytes unpadded)
+
+in full.raw, to_txt shows two newlines in console, but shows one single '\r'
+at the end. The only data byte of DataBlock[1] is 0xd: '\r' Not sure where the
+second newline is getting added. Swapping the replace to 'H' shows there are
+indeed two '\r' being replaced at the end of to_txt, not sure where the second
+is from. Printing the raw payload shows two '\r' blocks. There was a mistaken
+.append in from_blocks. Works now.
+
+2026-12-21 cleanup checkpoint:
+Restored the suite to green in 38ac444 after preserving the debugging WIP as
+/tmp/cassio-wip.patch. Removed the exit()/print/H/debug stubs and the 254->255 /
+multi-record workarounds; restored strict unpad_data and single-record CasFile.
+Aligned transport/CLI tests with the committed contract (150/5000/15.0,
+mode ", A", payload=) and added a --payload regression.
+Verification: 177 tests OK (4 skipped), test_roundtrip.sh passes.
+Open: confirm capture defaults on the live box before the next capture; then
+reopen fixture contracts one at a time (fill byte, header size/tokenized
+length, binary chunks). The WIP patch is preserved, not applied.

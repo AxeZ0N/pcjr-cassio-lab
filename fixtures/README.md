@@ -1,8 +1,12 @@
 # Fresh fixtures
 
 Step 6 captures one fixture at a time with the validated transport/raw path.
-Nothing here is captured yet; each directory is a stub waiting for its
-hardware run.
+Raw captures exist for all ten fixtures (2026-12-21); only `full`, `full+1`,
+`full-1`, and `multi` have original committed sources, the rest have
+`source.bas` added alongside (see `MANIFEST.md`), and `binary` does not
+unframe. The codec suite is green at `38ac444` (177 tests OK, 4 fixture skips);
+see `../cassio/PLAN.md` ("Current state — 2026-12-21") for the current blockers
+and open contract decisions.
 
 ## Layout
 
@@ -11,14 +15,15 @@ fixtures/
   MANIFEST.md          # one row per fixture; command, source, status, notes
   <name>/
     <name>.raw         # actual PigpioTransport.capture ticks, written by raw.write_raw
-    <name>.txt         # clean CasFile text
-    <name>.hex         # unframed PaddedBlocks, one per line
-    source.bas         # PCjr BASIC source (or source.txt for ASCII text)
+    <name>.txt         # clean CasFile text (not generated yet)
+    <name>.hex         # unframed PaddedBlocks, one per line (not generated yet)
+    source.bas         # PCjr BASIC source (multi keeps multi.bas; binary is a snippet)
 ```
 
-Fixture names: `empty`, `ascii`, `token`, `full`, `full+1`, `multi`.
-`fixtures/full-1/source.bas` is a 255-byte boundary probe variant, not a
-capture fixture yet.
+Fixture names: `empty`, `ascii`, `token`, `protected` (stored as
+`protected/protect.raw`), `full-2`, `full-1`, `full`, `full+1`, `multi`,
+`binary`. BASIC cassette names are at most 8 characters, so `protected` is
+saved as `PROTECT`.
 
 ## Capture path
 

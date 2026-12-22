@@ -282,7 +282,7 @@ and data records each carry their own leader, sync, and CRC.
   redirect it to a `.raw` file.
 - `main.py` is a placeholder.
 - `archive/encoder.py` and `archive/load.py` handle one header plus one data block only.
-- The only automated test is `test_roundtrip.sh`; there is no unit test suite yet.
+- `test_roundtrip.sh` runs the golden smoke test plus the `cassio/tests` unit suite.
 - `docs/cassette-io-report.md` is a research report, not a record of every
   circuit being built or measured.
 

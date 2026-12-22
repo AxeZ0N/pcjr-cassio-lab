@@ -25,6 +25,11 @@ not a codec.
 - A block is sync `0x16` + 256 data bytes + 2 CRC bytes; CRC is verified.
 - Formats and gates live in `../ROADMAP.md`.
 
+## Verification
+
+`./test_roundtrip.sh` checks the golden files and runs the unit suite (177
+tests OK, 4 pending fixture skips at `38ac444`).
+
 ## Layout
 
 | File | Owns |

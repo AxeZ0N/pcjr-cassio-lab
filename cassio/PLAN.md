@@ -452,3 +452,147 @@ estimate: PaddedBlocks -> frame -> sum(durations) / 1e6
 
 Each commit must keep the suite green. The shell golden test plus focused
 `unittest` files are the verification baseline.
+
+## Current state — 2026-12-21 (fresh fixture batch)
+
+Dated snapshot, not a contract. It supersedes the "Fresh fixture expectations"
+predictions above until each point is re-agreed and encoded in tests. The
+running log is `../update.txt`; the handoff notes live outside the repo.
+
+### Repo state
+
+- `cassio-ground-floor` is at `38ac444`, five commits ahead of
+  `origin/cassio-ground-floor` (`e6a7ba6`, `45a9510`, `eef977b`, `d7af0b6`,
+  `38ac444`). Nothing from this batch is pushed.
+- `38ac444` restored the suite to green: removed the uncommitted debug stubs
+  (`exit()`, `print`, `H`, `debug`) and the `eef977b`/`d7af0b6` workarounds,
+  restored `unpad_data` to strict zero-padding/`length >= 1`, and restored
+  `CasFile` to the single-record contract. The WIP debugging patch is preserved
+  at `/tmp/cassio-wip.patch`.
+- Transport contract is aligned across code and tests: `glitch_us=150`,
+  `idle_ms=5000`, `timeout_s=15.0`, mode `", A"`, verbatim `payload=`.
+  `FakeTransport._capture` accepts `payload=` and a CLI `--payload` regression
+  is covered.
+- Working tree carries documentation updates only (plus untracked `Session.vim`
+  and fixture `source.bas` files).
+
+### Test state
+
+`PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s cassio/tests -t .`
+gives **177 run, 0 failures, 0 errors, 4 skipped**; `./test_roundtrip.sh` passes
+with the 177-test count asserted and all golden comparisons byte-identical.
+The four skips are the pending `FIX-01..04` fixture gates.
+
+- The contract drift is resolved: transport/CLI tests assert the committed
+  `150/5000/15.0`, `", A"`, and `payload=` contract.
+- Debug stubs and the 254 -> 255 / multi-record workarounds were removed in
+  `38ac444`; the suite is green.
+
+### Captures and sources
+
+Ten raw captures exist. All unframe except `binary`. `.hex`/`.txt` artifacts
+do not exist for any fixture. Every fixture now has a `source.bas`: `full`,
+`full+1`, `full-1`, and `multi` were already committed; `ascii` and `full-2`
+were derived exactly from their captured payloads (CR -> LF); `token` and
+`protected` use the BASIC source that tokenizes/protects to their payloads;
+`empty` is an empty file; `binary` holds the capture snippet, not the payload;
+`multi` keeps its committed `multi.bas`.
+BASIC cassette names are at most 8 characters, so `protected` is saved as
+`PROTECT`.
+
+| fixture | blocks | payload | header (name/type/size/seg/off) | padding / notes |
+|---|---|---|---|---|
+| `ascii` | 2 | 25 B `10 PRINT("Hello world!")\r` | ASCII/0x40/0/0/0 | fill `0x49` |
+| `empty` | 2 | 0 B (length byte `0x01`) | EMPTY/0x40/0/0/0 | fill `0x31`; empty final record |
+| `full-2` | 2 | 254 B, ends `..."\r` | FULL-2/0x40/0/0/0 | fill `0x53`; source from capture |
+| `full-1` | 3 | 255 B = `source.bas` | FULL-1/0x40/0/0/0 | 255-byte record + empty final (`0x01`); fill `0x31` |
+| `full` | 3 | 255 + 1 (`\r`) = 256 | FULL/0x40/0/0/0 | fill `0x30`; differs from source at 140 (`5` vs `6`) |
+| `full+1` | 3 | 255 + 2 (`"\r`) = 257 | FULL+1/0x40/0/0/0 | fill `0x20`; differs at 140 (`5` vs `7`) |
+| `multi` | 4 | 255 + 255 + 240 = 750 = `multi.bas` | MULTI/0x40/0/0/0 | fill `0x68` |
+| `token` | 2 | readable tokenized line runs past the `0x11` length byte | TOKEN/0x80/23/0x0060/0x12fc | fill `0x0a`; see below |
+| `protected` (`protect.raw`) | 2 | 189 B (`0xbe`), opaque | PROTECT/0xa0/23/0x0060/0x12fc | fill `0x0a`; `0xa0` is not a `FileType` |
+| `binary` | 1 header + 1 frame | header size 4096 | BINARY/0x01/4096/— | unframe fails: multi-chunk frame |
+
+### Confirmed/disproved predictions
+
+- ASCII record rule is `length byte = payload + 1`; `0x00` marks a full
+  non-final record carrying 255 bytes, `0x01` is an empty final record.
+  Max payload per record is **255**, not 254.
+- A 255-byte payload is emitted as `255 + empty final` (3 wire blocks), so
+  `full-1` is correctly 3 blocks; `full` = 255 + 1 and `full+1` = 255 + 2 are
+  also 3 blocks. `full-2` is the 254-byte single-record case (2 blocks).
+- Header `size` is **0 for every ASCII capture** and does not equal payload
+  length. `token`/`protect` carry size 23 with `0x0060`/`0x12fc`; golden `hi`
+  had size 17. HDR-04's `size == payload length` gate does not hold for ASCII
+  mode.
+- `ascii`/`empty`/`full*`/`multi` have load segment and offset 0. Only
+  `token`/`protect` carry `0x0060`/`0x12fc`.
+- Final-block fill is a repeated nonzero byte, not `0x00`: `0x49` `0x31`
+  `0x53` `0x30` `0x20` `0x68` `0x64` `0x0a`. It looks like stale buffer
+  content; no single fill rule fits. `PaddedBlock.unpad_data` still assumes
+  zero padding.
+- `token` naive decode stops at 16 bytes (`...Hello worl`), but the bytes
+  `64 21 22 00 00 00` complete `d!"` and the line terminator before the
+  `0x0a` fill. The readable tokenized line plus terminators is 22 bytes and
+  the header size is 23; the `0x11` length byte delimits none of those. Either
+  the length rule differs for tokenized records or the trailing bytes are
+  stale fill. Resolve before trusting token/protect.
+- `protected` is type `0xa0`, which `FileType` does not define (it has
+  `PROTECTED = 0x20`). `Header.from_bytes` raises `160 is not a valid
+  FileType`. It was captured with `SAVE "PROTECT", P`; the filename is
+  `protect.raw`, not `protected.raw`.
+- `binary` is structurally clean but unsupported: header `BINARY` (MEMORY,
+  size 4096), then one frame with a 4097-half leader, sync `0x16`, and 16
+  consecutive `(256 data + 2 CRC)` chunks, all CRCs valid. `_decode_block`
+  handles one chunk per frame and fails on the rest with
+  `DecodeError: non-one half in trailer`. It came from
+  `--payload $'def seg= &hb860\nbsave "BINARY", 0, &h1000'` (first 0x1000
+  bytes of the screen buffer); "Don't trust binary" means "format not
+  understood", not "capture is dirty".
+- `multi` payload is byte-identical to `multi.bas` (LF -> CR). `full` and
+  `full+1` differ from their sources only at offset 140; `full-1` matches.
+  `ascii` content is `10 PRINT("Hello world!")\r` (with parentheses), slightly
+  different from the text recorded in `update.txt`.
+
+### Encode is still single-record
+
+`DataBlock.pad()` writes `len + 1`; a 255-byte record would need byte 256, so
+`encode` cannot yet produce `full`/`full+1`/`multi` shapes even after decode
+works. `CasFile.from_txt` also builds one record, and `.txt` has no chaining
+syntax. The multi-record mapping exists only in the preserved WIP patch
+(`/tmp/cassio-wip.patch`).
+
+### Preliminary path to green
+
+Completed through step 4 at `38ac444`; this restores the suite, it does not
+lock fixtures.
+
+1. **Done.** Preserved the WIP (`/tmp/cassio-wip.patch`) and removed the
+   `exit()`/`print`/`H` stubs and the `debug` command.
+2. **Done.** Kept the committed transport contract for now: `glitch_us=150`,
+   `idle_ms=5000`, `timeout_s=15.0`, mode `", A"`, verbatim `payload=`.
+   Updated the transport config/`SAVE` tests, gave `FakeTransport._capture`
+   the `payload=` keyword, and added a `--payload` regression. Confirm the
+   values on the live box before the next capture.
+3. **Done.** Restored `CasFile.from_blocks` and the rest of `CasFile` to the
+   single-record contract; the `eef977b`/`d7af0b6` workarounds also duplicated
+   the last record. Multi-record support becomes its own change with tests.
+4. **Done.** Re-ran the suite and `test_roundtrip.sh`: 177 green, 4 fixture
+   skips (the added `--payload` regression accounts for 176 -> 177).
+5. **Next.** Reopen fixtures one contract at a time (fill byte, header
+   size/tokenized length, binary chunks), each with a test.
+
+### Decisions still open (priority unchanged)
+
+1. Live-box capture defaults: committed `150/5000/15.0` vs the larger values
+   that produced clean captures (`idle_ms=10_000`, `timeout_s=30` mentioned);
+   confirm from the box before retuning or trusting new captures.
+2. Fill-byte rule for partial/final blocks; do not weaken `unpad_data` until
+   it is explained (strict zero-padding is restored in `38ac444`).
+3. Header `size`/record-chaining contract, including tokenized length
+   semantics; decide whether `CasFile` and `.txt` grow a chained-record form.
+4. Binary multi-chunk framing: implement with tests or document as
+   unsupported.
+5. Fixture content and metadata: recapture `full`/`full+1` (offset 140),
+   generate `.hex`/`.txt` only through validated `unframe`, then lock
+   `FIX-*`, `HDR-04`, `ENC-01`, `TX-03`.

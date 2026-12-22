@@ -20,8 +20,10 @@ Done:
   opt-in per command.
 
 Next:
-- [ ] Capture fresh fixtures (shelved at `fixture-checkpoint`): `empty`, `ascii`,
-  `token`, `full`, `full+1`, `multi` using the validated transport/raw path.
+- [ ] Verify and lock the fresh fixtures: ten raw captures exist under
+  `fixtures/` (all unframe except `binary`); `.hex`/`.txt`, the `full`/`full+1`
+  content mismatch, and the gate decisions remain. See
+  `cassio/PLAN.md` ("Current state — 2026-12-21").
 - [ ] Multi-block chaining and binary-safe `.cas`.
 - [ ] Format spec and final docs/gates.
 
@@ -31,21 +33,31 @@ Prime reference: `golden/hi.raw`, `golden/hi.legacy.txt`, clean `golden/hi.txt`,
 `golden/hi.raw` and `golden/hi.hex` are immutable; `golden/hi.legacy.txt` preserves the old legacy
 decode output before clean regeneration.
 
-**Now:** step 7 CLI composition and its docs are closed; step 6 fresh fixtures
-remain shelved at `fixture-checkpoint`. Next up is multi-block chaining /
-binary-safe `.cas` and the format spec. When fixtures resume, capture them one
-at a time into `fixtures/<name>/<name>.{raw,txt,hex}` with
-`source.bas`/`source.txt` and a row in `fixtures/MANIFEST.md`, locking each
-gate before the next.
+**Now:** step 7 CLI composition is closed and the suite is green again at
+`38ac444` (177 tests OK, 4 fixture skips; `test_roundtrip.sh` passes). The
+fixture batch remains open: ten raw captures exist, but decode is still blocked
+on the padding, header-size/chaining, tokenized-length, and binary multi-chunk
+questions recorded in `cassio/PLAN.md`. The transport contract is aligned across
+code and tests to `150/5000/15.0`, mode `", A"`, and `payload=`; confirm those
+values on the live box before the next capture. Settle the contracts one at a
+time before locking any fixture gate.
+
+The preliminary path to green is complete (steps 1–4); the debugging WIP is
+preserved at `/tmp/cassio-wip.patch`. Fixture semantics follow one contract at
+a time.
 
 | Fixture | Definition | Capture command |
 |---|---|---|
-| `empty` | zero data bytes | `SAVE "CAS1:EMPTY", A` |
-| `ascii` | fresh ASCII reference | `SAVE "CAS1:ASCII", A` |
-| `token` | tokenized BASIC, opaque bytes | `SAVE "CAS1:TOKEN"` |
-| `full` | max one-block capacity: 256 data bytes | `SAVE "CAS1:FULL", A` |
-| `full+1` | max + 1: 257 data bytes, first overflow | `SAVE "CAS1:FULL1", A` |
-| `multi` | larger than one block | `SAVE "CAS1:MULTI", A` |
+| `empty` | zero data bytes | `SAVE "EMPTY", A` |
+| `ascii` | fresh ASCII reference | `SAVE "ASCII", A` |
+| `token` | tokenized BASIC, opaque bytes | `SAVE "TOKEN"` |
+| `protected` | protected BASIC, opaque bytes | `SAVE "PROTECT", P` |
+| `full-2` | 254-byte single record | `SAVE "FULL-2", A` |
+| `full-1` | 255-byte boundary | `SAVE "FULL-1", A` |
+| `full` | 256 data bytes | `SAVE "FULL", A` |
+| `full+1` | 257 data bytes | `SAVE "FULL+1", A` |
+| `multi` | 750 data bytes | `SAVE "MULTI", A` |
+| `binary` | first 0x1000 screen bytes | `--payload $'def seg= &hb860\nbsave "BINARY", 0, &h1000'` |
 
 Each capture produces `.raw`, clean `.txt`, and `.hex` under
 `fixtures/<name>/` as `<name>.{raw,txt,hex}`, plus a row in
@@ -182,10 +194,17 @@ One row per acceptance gate. `status`: `locked`, `next`, `open`, `blocked`,
 | ENC-01 | encode | one record, 1-254 bytes, `last=True`; canonical `.txt` <-> `.hex` exact inverse | `golden/hi.txt` | locked | `full` / `full+1` |
 | TX-01 | transport | `estimate == sum(frame(blocks)) / 1e6` including gaps; empty `send` raises; `FakeTransport` records `PaddedBlock`s and returns tick lists with `actual_s is None` | `golden/hi.hex` | locked | transport contract change |
 | TX-02 | transport | Pigpio send chains framing-derived pilot loop + per-block body tx + trailer loop, sleeps `block_gap_us()`, checks rcs, cleans waves; half durations alternate high/low pulses | `golden/hi.hex` | locked | hardware send path change |
-| TX-03 | transport | capture states `syncing -> armed -> recording -> done` with explicit arm after pre-roll; 40 us glitch, 5000 ms watchdog, 10 s inactivity timeout; stray/timeout/no-edge fail loudly; returns baseline + edges + closing tick; teardown always clears filter/watchdog and stops client | `golden/test.raw.test` | locked | hardware capture evidence change |
+| TX-03 | transport | capture states `syncing -> armed -> recording -> done` with explicit arm after pre-roll; 150 us glitch, 5000 ms watchdog, 15 s inactivity timeout; stray/timeout/no-edge fail loudly; returns baseline + edges + closing tick; teardown always clears filter/watchdog and stops client | `golden/test.raw.test` | locked | hardware capture evidence change |
 | CLI-01 | cli | encode/decode inverse on canonical `.txt`/`.hex`; frame/unframe and save/load semantically inverse; save writes `.hex`, never objects | `hi.*` | locked | format change |
 | FIX-01 | fixtures | `empty` decoded and re-encoded | `empty.raw` | open | empty semantics proven |
 | FIX-02 | fixtures | `full` uses max one-block capacity | `full.raw` | open | capacity proven |
 | FIX-03 | fixtures | `full+1` spans two blocks | `full+1.raw` | open | overflow rule proven |
 | FIX-04 | fixtures | `multi` chaining/255 rule | `multi.raw` | open | chaining proven |
 | CAS-01 | container | `.cas` binary layout | none | blocked | `full+1` / `multi` evidence |
+
+2026-12-21: raw evidence now exists for FIX-01..04, RAW-02, and the HDR-04 /
+ENC-01 retire conditions, but no decode is accepted. The suite is green at
+`38ac444` (177 tests OK, 4 fixture skips), and TX-03 records the committed
+150 us / 5000 ms / 15.0 s contract. Live-box confirmation and fixture contract
+decisions remain; see `cassio/PLAN.md` ("Current state — 2026-12-21") for the
+evidence and open questions.
