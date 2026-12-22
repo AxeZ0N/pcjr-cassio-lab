@@ -10,7 +10,8 @@ uv run -m cassio decode -i golden/hi.hex -o golden/hi.txt
 uv run -m cassio frame -i golden/hi.hex -o golden/hi.raw
 uv run -m cassio unframe -i golden/hi.raw -o golden/hi.hex
 uv run -m cassio load --fake -i golden/hi.hex
-uv run -m cassio save CAS1:HI -o capture.hex --raw capture.raw
+uv run -m cassio save CAS1:HI -o capture.hex --raw capture.raw \
+  --glitch-us 150 --idle-ms 5000 --timeout-s 15.0
 uv run -m cassio inspect -i golden/hi.hex
 ```
 
@@ -32,7 +33,7 @@ not a codec.
 
 ## Verification
 
-`./test_roundtrip.sh` checks the golden files and runs the unit suite (193
+`./test_roundtrip.sh` checks the golden files and runs the unit suite (194
 tests OK, 4 pending fixture skips).
 
 ## Layout

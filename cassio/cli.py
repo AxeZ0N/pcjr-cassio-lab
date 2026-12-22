@@ -206,6 +206,15 @@ def build_parser() -> argparse.ArgumentParser:
         default="A",
         help="SAVE mode: A (ASCII), P (protected), or token (bare SAVE)",
     )
+    save.add_argument(
+        "--glitch-us", type=int, default=150, help="Capture glitch filter in us"
+    )
+    save.add_argument(
+        "--idle-ms", type=int, default=5000, help="Capture watchdog in ms"
+    )
+    save.add_argument(
+        "--timeout-s", type=float, default=15.0, help="Capture inactivity timeout in s"
+    )
     commands.add_parser(
         "load", help="load .hex -> PCjr", parents=[infile, fake]
     )
@@ -258,7 +267,11 @@ def main() -> None:
         return save_py(
             args.name,
             args.outfile,
-            PigpioTransport(),
+            PigpioTransport(
+                glitch_us=args.glitch_us,
+                idle_ms=args.idle_ms,
+                timeout_s=args.timeout_s,
+            ),
             args.mode,
             raw_outfile,
             payload=args.payload,

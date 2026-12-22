@@ -200,6 +200,29 @@ class SaveCliTests(unittest.TestCase):
             self.assertTrue(raw_outfile.is_file())
         self.assertEqual(transport.capture_calls, [("CAS1:HI", ", B")])
 
+    def test_main_save_wires_capture_params(self) -> None:
+        with (GOLDEN / "hi.raw").open(encoding="ascii") as stream:
+            ticks = raw.read_raw(stream)
+        transport = FakeTransport(ticks=ticks)
+        with tempfile.TemporaryDirectory() as directory:
+            outfile = Path(directory, "hi.hex")
+            argv = [
+                "cassio", "save", "CAS1:HI",
+                "-o", str(outfile),
+                "--glitch-us", "200",
+                "--idle-ms", "10000",
+                "--timeout-s", "30",
+            ]
+            with mock.patch.object(sys, "argv", argv), \
+                    mock.patch.object(
+                        cli, "PigpioTransport", return_value=transport
+                    ) as constructor:
+                cli.main()
+
+            constructor.assert_called_once_with(
+                glitch_us=200, idle_ms=10000, timeout_s=30.0
+            )
+
     def test_main_save_payload_wires_verbatim_payload(self) -> None:
         with (GOLDEN / "hi.raw").open(encoding="ascii") as stream:
             ticks = raw.read_raw(stream)
@@ -318,6 +341,9 @@ class ParserTests(unittest.TestCase):
         self.assertEqual(args.outfile, "out.hex")
         self.assertEqual(args.raw_outfile, "out.raw")
         self.assertEqual(args.mode, ", B")
+        self.assertEqual(args.glitch_us, 150)
+        self.assertEqual(args.idle_ms, 5000)
+        self.assertEqual(args.timeout_s, 15.0)
         self.assertFalse(hasattr(args, "fake"))
 
     def test_load_options(self) -> None:

@@ -33,7 +33,7 @@ Prime reference: `golden/hi.raw`, `golden/hi.legacy.txt`, clean `golden/hi.txt`,
 `golden/hi.raw` and `golden/hi.hex` are immutable; `golden/hi.legacy.txt` preserves the old legacy
 decode output before clean regeneration.
 
-**Now:** step 7 CLI composition is closed and the suite is green (193 tests OK,
+**Now:** step 7 CLI composition is closed and the suite is green (194 tests OK,
 4 fixture skips; `test_roundtrip.sh` passes). The data-block fill rule and record
 chaining are resolved: `unpad_data` ignores trailing fill (length `0` = 255
 bytes, `1` = empty, `n` = `n-1`), `pad` writes canonical `0x00`, and `CasFile`
