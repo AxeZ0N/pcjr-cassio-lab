@@ -25,11 +25,14 @@ not a codec.
 - A block is sync `0x16` + 256 data bytes + 2 CRC bytes; CRC is verified.
 - Data blocks carry 0..255 bytes: length byte `0` = 255 bytes, `1` = empty,
   `n` = `n-1`; fill is ignored on read and written as canonical `0x00`.
+- Records chain in 255-byte blocks; the final record is 0..254 bytes, with an
+  empty final record when the payload length is 0 or a multiple of 255. Header
+  `size` is preserved metadata, not validated against payload length.
 - Formats and gates live in `../ROADMAP.md`.
 
 ## Verification
 
-`./test_roundtrip.sh` checks the golden files and runs the unit suite (184
+`./test_roundtrip.sh` checks the golden files and runs the unit suite (193
 tests OK, 4 pending fixture skips).
 
 ## Layout

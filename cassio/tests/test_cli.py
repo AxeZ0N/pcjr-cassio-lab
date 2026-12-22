@@ -53,6 +53,44 @@ class EncodeDecodeCliTests(unittest.TestCase):
         self.assertEqual(encoded.getvalue(), GOLDEN_HEX)
         self.assertEqual(decoded.getvalue(), GOLDEN_TXT)
 
+    def test_encode_decode_multi_record_roundtrip(self) -> None:
+        header = GOLDEN_TXT.split("\n\n")[0]
+        text = header + "\n\n" + "A" * 255 + "B\n"
+
+        encoded = io.StringIO()
+        with mock.patch.object(sys, "stdin", io.StringIO(text)), \
+                redirect_stdout(encoded):
+            cli.encode_py(cli.STDIN, cli.STDOUT)
+
+        self.assertEqual(len(encoded.getvalue().splitlines()), 3)
+
+        decoded = io.StringIO()
+        with mock.patch.object(sys, "stdin", io.StringIO(encoded.getvalue())), \
+                redirect_stdout(decoded):
+            cli.decode_py(cli.STDIN, cli.STDOUT)
+
+        self.assertEqual(decoded.getvalue(), text)
+
+    def test_encode_decode_empty_payload_roundtrip(self) -> None:
+        lines = GOLDEN_TXT.splitlines()
+        lines[3] = "0x0 0x0"
+        header = "\n".join(lines[:7])
+        text = header + "\n\n"
+
+        encoded = io.StringIO()
+        with mock.patch.object(sys, "stdin", io.StringIO(text)), \
+                redirect_stdout(encoded):
+            cli.encode_py(cli.STDIN, cli.STDOUT)
+
+        self.assertEqual(len(encoded.getvalue().splitlines()), 2)
+
+        decoded = io.StringIO()
+        with mock.patch.object(sys, "stdin", io.StringIO(encoded.getvalue())), \
+                redirect_stdout(decoded):
+            cli.decode_py(cli.STDIN, cli.STDOUT)
+
+        self.assertEqual(decoded.getvalue(), text)
+
 
 class FrameUnframeCliTests(unittest.TestCase):
     def test_frame_writes_canonical_ticks_and_unframes(self) -> None:

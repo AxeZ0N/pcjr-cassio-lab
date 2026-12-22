@@ -147,11 +147,12 @@ def _inspect_hex(text: str) -> list[str]:
 
 def _inspect_txt(text: str) -> list[str]:
     cas = casfile.CasFile.from_txt(text)
-    record = cas.records[0]
+    payload = b"".join(record.data for record in cas.records)
     lines = ["clean CasFile text", "header:"]
     lines.extend(f"  {line}" for line in _header_lines(cas.header))
-    lines.append(f"payload: {len(record.data)} bytes")
-    lines.append(f"  {record.data!r}")
+    lines.append(f"records: {len(cas.records)}")
+    lines.append(f"payload: {len(payload)} bytes")
+    lines.append(f"  {payload!r}")
     return lines
 
 

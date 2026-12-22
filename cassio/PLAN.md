@@ -335,13 +335,21 @@ PaddedBlock.wire   exactly 259 bytes: 0x16 + padded[256] + crc[2]
 
 ### CasFile and `.txt`
 
-- `CasFile.to_blocks() -> list[HeaderBlock | DataBlock]`: header then data.
-- `CasFile.from_blocks(blocks) -> CasFile`: logical blocks back to `Header` and
-  `Record`s; validates header size and record shape.
+- Record chains mirror the physical data blocks: non-final records are full
+  255-byte records (`last=False`); the final record is 0..254 bytes
+  (`last=True`). At least one record is required.
+- `CasFile.to_blocks() -> list[HeaderBlock | DataBlock]`: header then one
+  `DataBlock` per record.
+- `CasFile.from_blocks(blocks) -> CasFile`: header followed by at least one data
+  block; maps blocks back to `Header` and `Record`s and validates the chain
+  shape. It does not validate `header.size` against payload length.
 - `CasFile.to_txt() -> str`: 17 header bytes in 7 lines, blank line, LF-only
-  payload. No header CRC line.
-- `CasFile.from_txt(text) -> CasFile`: validates LF-only, 7 header lines, header
-  size, and payload LF -> CR translation.
+  payload. No header CRC line. Multi-record payloads are concatenated; an empty
+  payload renders as header plus blank line.
+- `CasFile.from_txt(text) -> CasFile`: validates LF-only, 7 header lines, and
+  payload LF -> CR translation. It splits the payload into 255-byte records and
+  appends an empty final record when the payload length is 0 or a multiple of
+  255. `header.size` is preserved metadata, not validated.
 - Clean `golden/hi.txt` is generated from `golden/hi.hex` via `PaddedBlock` -> unpad ->
   `CasFile`, then independently confirmed from `golden/hi.raw`.
 - Current `golden/hi.txt` is copied to `golden/hi.legacy.txt` before regeneration.
@@ -560,13 +568,15 @@ BASIC cassette names are at most 8 characters, so `protected` is saved as
   `ascii` content is `10 PRINT("Hello world!")\r` (with parentheses), slightly
   different from the text recorded in `update.txt`.
 
-### Encode is still single-record
+### Encode and decode chaining
 
-`DataBlock` now supports 0..255-byte payloads (`0` length byte for a full
-255-byte block), but `CasFile.from_txt` still builds one record and `.txt` has
-no chaining syntax, so `encode` cannot yet produce `full`/`full+1`/`multi`
-shapes. The multi-record mapping exists only in the preserved WIP patch
-(`/tmp/cassio-wip.patch`).
+`DataBlock` supports 0..255-byte payloads (`0` length byte for a full 255-byte
+block). `CasFile` splits `.txt` payloads into 255-byte records, appends an empty
+final record when the payload length is 0 or a multiple of 255, and maps wire
+blocks back to records; `.txt` remains one logical payload section. Header
+`size` is preserved, not validated against payload length. `encode` can now
+produce the `empty`/`full-1`/`full`/`full+1`/`multi` block shapes with canonical
+`0x00` fill.
 
 ### Preliminary path to green
 
@@ -596,8 +606,11 @@ lock fixtures.
 2. Fill-byte rule — resolved 2026-12-22: `unpad_data` ignores trailing fill
    (`0` length = 255 bytes, `1` = empty, `n` = `n-1`); `pad` writes canonical
    `0x00` fill. Captured nonzero fill is not preserved through `.txt`/`encode`.
-3. Header `size`/record-chaining contract, including tokenized length
-   semantics; decide whether `CasFile` and `.txt` grow a chained-record form.
+3. Record chaining — resolved 2026-12-22: `.txt` stays one payload section;
+   `CasFile` splits it into 255-byte records with an empty final terminator for
+   lengths that are 0 or a multiple of 255. Header `size` is opaque preserved
+   metadata, not validated against payload length. Tokenized length semantics
+   (`token` size 23 vs length byte `0x11`) remain open for step 6.
 4. Binary multi-chunk framing: implement with tests or document as
    unsupported.
 5. Fixture content and metadata: recapture `full`/`full+1` (offset 140),

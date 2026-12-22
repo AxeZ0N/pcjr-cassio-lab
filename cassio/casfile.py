@@ -9,7 +9,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import IntEnum
 
-from .blocks import DataBlock, HeaderBlock
+from .blocks import MAX_DATA_BYTES, DataBlock, HeaderBlock
 
 HEADER_MARKER = 0xA5
 HEADER_SIZE = 17
@@ -118,6 +118,20 @@ class Record:
     last: bool
 
 
+def _records_for_payload(payload: bytes) -> tuple[Record, ...]:
+    """Split a payload into 255-byte records with an empty final terminator."""
+    chunks = [
+        payload[offset:offset + MAX_DATA_BYTES]
+        for offset in range(0, len(payload), MAX_DATA_BYTES)
+    ]
+    if not chunks or len(chunks[-1]) == MAX_DATA_BYTES:
+        chunks.append(b"")
+    return tuple(
+        Record(chunk, index == len(chunks) - 1)
+        for index, chunk in enumerate(chunks)
+    )
+
+
 @dataclass(frozen=True)
 class CasFile:
     """One complete unit of cassette storage."""
@@ -125,41 +139,47 @@ class CasFile:
     header: Header
     records: tuple[Record, ...]
 
-    def _single_record(self) -> Record:
-        if len(self.records) != 1:
-            raise ValueError("CasFile must have exactly 1 record")
-        record = self.records[0]
-        if not record.data:
-            raise ValueError("record data must not be empty")
-        if record.last is not True:
-            raise ValueError("record must be marked last")
-        if self.header.size != len(record.data):
-            raise ValueError("header size does not match payload")
-        return record
+    def _validated_records(self) -> tuple[Record, ...]:
+        if not self.records:
+            raise ValueError("CasFile must contain at least 1 record")
+        for record in self.records[:-1]:
+            if record.last:
+                raise ValueError("only the final record may be marked last")
+            if len(record.data) != MAX_DATA_BYTES:
+                raise ValueError("non-final record must be 255 bytes")
+        final = self.records[-1]
+        if final.last is not True:
+            raise ValueError("final record must be marked last")
+        if len(final.data) >= MAX_DATA_BYTES:
+            raise ValueError("final record must be shorter than 255 bytes")
+        return self.records
 
     def to_blocks(self) -> list[HeaderBlock | DataBlock]:
         """Return the logical header and data blocks for this file."""
-        record = self._single_record()
-        return [HeaderBlock(self.header.to_bytes()), DataBlock(record.data)]
+        records = self._validated_records()
+        return [
+            HeaderBlock(self.header.to_bytes()),
+            *(DataBlock(record.data) for record in records),
+        ]
 
     @classmethod
     def from_blocks(cls, blocks: Sequence[HeaderBlock | DataBlock]) -> CasFile:
         """Build a CasFile from a header block followed by data blocks."""
-        if len(blocks) != 2:
-            raise ValueError("CasFile must contain exactly 2 blocks")
-        header_block, data_block = blocks
+        if len(blocks) < 2:
+            raise ValueError("CasFile must contain a header and at least 1 data block")
+        header_block, data_blocks = blocks[0], blocks[1:]
         if not isinstance(header_block, HeaderBlock):
             raise ValueError("First block must be HeaderBlock")
-        if not isinstance(data_block, DataBlock):
-            raise ValueError("Second block must be DataBlock")
-        if not data_block.data:
-            raise ValueError("DataBlock cannot be empty")
+        if any(not isinstance(block, DataBlock) for block in data_blocks):
+            raise ValueError("Remaining blocks must be DataBlock")
 
-        header = Header.from_bytes(header_block.data)
-        if header.size != len(data_block.data):
-            raise ValueError("header size does not match payload")
-
-        return cls(header, (Record(data_block.data, True),))
+        records = tuple(
+            Record(block.data, index == len(data_blocks) - 1)
+            for index, block in enumerate(data_blocks)
+        )
+        cas = cls(Header.from_bytes(header_block.data), records)
+        cas._validated_records()
+        return cas
 
     def render_header(self) -> str:
         wire = self.header.to_bytes()
@@ -173,9 +193,13 @@ class CasFile:
 
     def to_txt(self) -> str:
         """Render the clean LF-only ``.txt`` form."""
-        record = self._single_record()
+        records = self._validated_records()
+        payload_bytes = b"".join(record.data for record in records)
+        if not payload_bytes:
+            return self.render_header() + "\n\n"
+
         try:
-            payload = record.data.decode("ascii")
+            payload = payload_bytes.decode("ascii")
         except UnicodeDecodeError as exc:
             raise ValueError("record data must be ASCII") from exc
         if "\n" in payload:
@@ -197,15 +221,13 @@ class CasFile:
 
         header = _parse_header(hdr)
         if not data:
-            raise ValueError("payload must not be empty")
-        if not data.endswith("\n"):
-            raise ValueError("payload must end with LF")
+            payload = b""
+        else:
+            if not data.endswith("\n"):
+                raise ValueError("payload must end with LF")
+            try:
+                payload = data.replace("\n", "\r").encode("ascii")
+            except UnicodeEncodeError as exc:
+                raise ValueError("payload must be ASCII") from exc
 
-        try:
-            payload = data.replace("\n", "\r").encode("ascii")
-        except UnicodeEncodeError as exc:
-            raise ValueError("payload must be ASCII") from exc
-        if header.size != len(payload):
-            raise ValueError("header size does not match payload")
-
-        return cls(header, (Record(payload, True),))
+        return cls(header, _records_for_payload(payload))

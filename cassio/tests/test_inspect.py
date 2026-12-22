@@ -35,6 +35,15 @@ class InspectTests(unittest.TestCase):
         self.assertIn("payload: 17 bytes\n", text)
         self.assertIn("  b'1 PRINT \"Hello!\"\\r'\n", text)
 
+    def test_txt_view_multi_record(self) -> None:
+        header = GOLDEN_TXT.split("\n\n")[0]
+        text = header + "\n\n" + "A" * 255 + "B\n"
+
+        view = inspect.render(text, "txt")
+
+        self.assertIn("records: 2\n", view)
+        self.assertIn("payload: 257 bytes\n", view)
+
     def test_raw_view(self) -> None:
         self.assertEqual(
             inspect.render(GOLDEN_RAW, "raw"),

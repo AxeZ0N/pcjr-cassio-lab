@@ -33,16 +33,17 @@ Prime reference: `golden/hi.raw`, `golden/hi.legacy.txt`, clean `golden/hi.txt`,
 `golden/hi.raw` and `golden/hi.hex` are immutable; `golden/hi.legacy.txt` preserves the old legacy
 decode output before clean regeneration.
 
-**Now:** step 7 CLI composition is closed and the suite is green (184 tests OK,
-4 fixture skips; `test_roundtrip.sh` passes). The data-block fill rule is
-resolved: `unpad_data` ignores trailing fill (length `0` = 255 bytes, `1` =
-empty, `n` = `n-1`) and `pad` writes canonical `0x00`. The fixture batch remains
-open: ten raw captures exist, but decode is still blocked on the
-header-size/chaining, tokenized-length, and binary multi-chunk questions
-recorded in `cassio/PLAN.md`. The transport contract is aligned across code and
-tests to `150/5000/15.0`, mode `", A"`, and `payload=`; confirm those values on
-the live box before the next capture. Settle the contracts one at a time before
-locking any fixture gate.
+**Now:** step 7 CLI composition is closed and the suite is green (193 tests OK,
+4 fixture skips; `test_roundtrip.sh` passes). The data-block fill rule and record
+chaining are resolved: `unpad_data` ignores trailing fill (length `0` = 255
+bytes, `1` = empty, `n` = `n-1`), `pad` writes canonical `0x00`, and `CasFile`
+chains 255-byte records with an empty final terminator on exact multiples.
+The fixture batch remains open: ten raw captures exist, but decode is still
+blocked on tokenized-length and binary multi-chunk questions recorded in
+`cassio/PLAN.md`. The transport contract is aligned across code and tests to
+`150/5000/15.0`, mode `", A"`, and `payload=`; confirm those values on the live
+box before the next capture. Settle the contracts one at a time before locking
+any fixture gate.
 
 The preliminary path to green is complete (steps 1–4); the debugging WIP is
 preserved at `/tmp/cassio-wip.patch`. Fixture semantics follow one contract at
@@ -134,10 +135,13 @@ annoying.
 - Header section: 7 lines, no header CRC line:
   marker; 8 name bytes; type; size LE16; load segment LE16; offset LE16;
   reserved.
-- Blank line, then payload.
+- Blank line, then payload (may be empty).
 - Payload: ASCII; LF becomes CR when building the logical payload; CR renders as
   LF. Not a general binary container.
-- Current slice: exactly one header and one record.
+- Records are derived at the `CasFile` boundary: non-final records are 255
+  bytes, the final record is 0..254 bytes, and an empty final record follows
+  payload lengths that are 0 or a multiple of 255.
+- Header `size` is preserved metadata, not validated against payload length.
 - Byte-faithful logical container: header fields stay in hex; translated
   metadata (name, type, size, load, reserved) belongs to `inspect`.
 - Legacy 8-line text (with header CRC) is frozen as `golden/hi.legacy.txt` and rejected
@@ -191,11 +195,11 @@ One row per acceptance gate. `status`: `locked`, `next`, `open`, `blocked`,
 | HDR-01 | header | marker `0xa5` | `golden/hi.raw` | locked | `0xa5` meaning disproved |
 | HDR-02 | header | exactly 17 bytes | `golden/hi.raw` | locked | new header variant |
 | HDR-03 | header | type is a known `FileType` | `golden/hi.raw` | locked | new type byte |
-| HDR-04 | header | `size == payload length` | `golden/hi.raw` | locked | `full` / `full+1` evidence |
+| HDR-04 | header | `size == payload length` (disproved: fresh ASCII size 0; size is preserved metadata) | `golden/hi.raw` | retired | `full` / `full+1` evidence |
 | HDR-05 | header | header CRC tokens verified or declared informational | `golden/hi.txt` | retired | clean `.txt` drops header CRC line; CRC is wire-only |
 | BLK-01 | block | `PaddedBlock`: 259 wire bytes = sync `0x16` + 256 padded bytes + 2 CRC bytes | `golden/hi.hex` | locked | format disproved |
 | BLK-02 | block | block CRC verified on construction | `golden/hi.hex` | locked | format disproved |
-| ENC-01 | encode | one record, 1-255 bytes (`0` length byte = 255), `last=True`; canonical `.txt` <-> `.hex` exact inverse | `golden/hi.txt` | locked | `full` / `full+1` |
+| ENC-01 | encode | chained records: non-final 255 bytes, final 0-254 bytes with empty terminator when needed; canonical `.txt` <-> `.hex` exact inverse | `golden/hi.txt` | locked | `full` / `full+1` |
 | TX-01 | transport | `estimate == sum(frame(blocks)) / 1e6` including gaps; empty `send` raises; `FakeTransport` records `PaddedBlock`s and returns tick lists with `actual_s is None` | `golden/hi.hex` | locked | transport contract change |
 | TX-02 | transport | Pigpio send chains framing-derived pilot loop + per-block body tx + trailer loop, sleeps `block_gap_us()`, checks rcs, cleans waves; half durations alternate high/low pulses | `golden/hi.hex` | locked | hardware send path change |
 | TX-03 | transport | capture states `syncing -> armed -> recording -> done` with explicit arm after pre-roll; 150 us glitch, 5000 ms watchdog, 15 s inactivity timeout; stray/timeout/no-edge fail loudly; returns baseline + edges + closing tick; teardown always clears filter/watchdog and stops client | `golden/test.raw.test` | locked | hardware capture evidence change |
