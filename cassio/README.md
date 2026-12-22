@@ -23,12 +23,14 @@ not a codec.
 - `golden/hi.raw -> unframe -> decode` matches `golden/hi.txt` byte-for-byte.
 - `golden/hi.txt <-> golden/hi.hex` is an exact inverse; `golden/hi.raw` and `golden/hi.hex` are frozen.
 - A block is sync `0x16` + 256 data bytes + 2 CRC bytes; CRC is verified.
+- Data blocks carry 0..255 bytes: length byte `0` = 255 bytes, `1` = empty,
+  `n` = `n-1`; fill is ignored on read and written as canonical `0x00`.
 - Formats and gates live in `../ROADMAP.md`.
 
 ## Verification
 
-`./test_roundtrip.sh` checks the golden files and runs the unit suite (177
-tests OK, 4 pending fixture skips at `38ac444`).
+`./test_roundtrip.sh` checks the golden files and runs the unit suite (184
+tests OK, 4 pending fixture skips).
 
 ## Layout
 

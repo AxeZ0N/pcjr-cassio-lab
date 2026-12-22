@@ -98,10 +98,20 @@ class DataBlockTests(unittest.TestCase):
         payload = bytes(range(MAX_DATA_BYTES))
         block = DataBlock(payload).pad()
 
-        self.assertEqual(block.wire[1], MAX_DATA_BYTES + 1)
+        self.assertEqual(block.wire[1], 0)
         self.assertEqual(block.wire[2:2 + MAX_DATA_BYTES], payload)
-        self.assertEqual(block.wire[2 + MAX_DATA_BYTES:1 + DATA_BYTES], b"\x00")
+        self.assertEqual(block.wire[2 + MAX_DATA_BYTES:1 + DATA_BYTES], b"")
         self.assertEqual(block.unpad_data().data, payload)
+
+    def test_length_byte_boundaries(self) -> None:
+        for size in (0, 1, 2, MAX_DATA_BYTES - 1, MAX_DATA_BYTES):
+            with self.subTest(size=size):
+                payload = bytes(range(size))
+                block = DataBlock(payload).pad()
+                expected_length = 0 if size == MAX_DATA_BYTES else size + 1
+
+                self.assertEqual(block.wire[1], expected_length)
+                self.assertEqual(block.unpad_data().data, payload)
 
     def test_rejects_oversize_payload(self) -> None:
         with self.assertRaises(ValueError):
@@ -137,19 +147,38 @@ class PaddedBlockTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             PaddedBlock(wire_with(bytes(data))).unpad_header()
 
-    def test_rejects_zero_data_length(self) -> None:
-        data = bytearray(PaddedBlock.from_hex(golden_lines()[1]).wire[1:1 + DATA_BYTES])
-        data[0] = 0
+    def test_zero_length_byte_means_full_payload(self) -> None:
+        payload = bytes(range(MAX_DATA_BYTES))
+        data = bytes([0]) + payload
 
-        with self.assertRaises(ValueError):
-            PaddedBlock(wire_with(bytes(data))).unpad_data()
+        block = PaddedBlock(wire_with(data))
 
-    def test_rejects_bad_data_padding(self) -> None:
-        data = bytearray(PaddedBlock.from_hex(golden_lines()[1]).wire[1:1 + DATA_BYTES])
-        data[-1] = 0x01
+        self.assertEqual(block.unpad_data().data, payload)
 
-        with self.assertRaises(ValueError):
-            PaddedBlock(wire_with(bytes(data))).unpad_data()
+    def test_ignores_nonzero_data_fill(self) -> None:
+        golden = bytearray(
+            PaddedBlock.from_hex(golden_lines()[1]).wire[1:1 + DATA_BYTES]
+        )
+        fill_start = 1 + len(GOLDEN_DATA)
+
+        for fill in (b"\x49", b"\x31\x0a\x68"):
+            with self.subTest(fill=fill):
+                data = bytearray(golden)
+                for offset in range(fill_start, len(data)):
+                    data[offset] = fill[(offset - fill_start) % len(fill)]
+
+                block = PaddedBlock(wire_with(bytes(data)))
+
+                self.assertEqual(block.unpad_data().data, GOLDEN_DATA)
+
+    def test_writer_uses_canonical_zero_fill(self) -> None:
+        wire = DataBlock(GOLDEN_DATA).pad().wire
+        fill_start = 2 + len(GOLDEN_DATA)
+
+        self.assertEqual(
+            wire[fill_start:1 + DATA_BYTES],
+            b"\x00" * (DATA_BYTES - (1 + len(GOLDEN_DATA))),
+        )
 
 
 class HexCodecTests(unittest.TestCase):

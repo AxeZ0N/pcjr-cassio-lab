@@ -239,21 +239,27 @@ Dependencies are acyclic:
 
 ```text
 HeaderBlock.data   exactly 17 bytes
-DataBlock.data     payload 0..254 bytes
+DataBlock.data     payload 0..255 bytes
 PaddedBlock.wire   exactly 259 bytes: 0x16 + padded[256] + crc[2]
 ```
 
 - `HeaderBlock.pad()`: 17 bytes + `0x01` padding to 256.
-- `DataBlock.pad()`: length byte (`len+1`) + payload + `0x00` padding to 256.
+- `DataBlock.pad()`: length byte + payload + canonical `0x00` fill to 256.
+  Length byte is `len+1`, or `0` for a full 255-byte block.
+- Data length byte on read: `0` means 255 payload bytes, `1` means an empty
+  payload, `2..255` means `length - 1` bytes. Trailing fill bytes are ignored;
+  fixture captures use nonzero stale fill, so the reader does not validate them.
 - `PaddedBlock.unpad_header()`: validates all header padding is `0x01`.
-- `PaddedBlock.unpad_data()`: validates length byte and all trailing `0x00`.
+- `PaddedBlock.unpad_data()`: reads the length byte; ignores trailing fill.
 - `PaddedBlock` validates length, sync byte `0x16`, and CRC over the 256 padded
   data bytes.
 - `PaddedBlock.from_hex()` / `.to_hex()`: exact `0 0x16 ...` form; `golden/hi.hex`
   roundtrips byte-identically.
 - `crc16(data[256]) -> bytes[2]`, complemented big-endian.
 - Empty payload is representable at block layer; `CasFile` gates until proven.
-- Max one-block payload is 254 until `full` proves otherwise.
+- Max one-block payload is 255; a full block uses length byte `0` and no fill.
+- Writer canonicalizes fill to `0x00`; captured nonzero fill is not preserved
+  through `.txt`/`encode`.
 
 ### Raw
 
@@ -529,8 +535,8 @@ BASIC cassette names are at most 8 characters, so `protected` is saved as
   `token`/`protect` carry `0x0060`/`0x12fc`.
 - Final-block fill is a repeated nonzero byte, not `0x00`: `0x49` `0x31`
   `0x53` `0x30` `0x20` `0x68` `0x64` `0x0a`. It looks like stale buffer
-  content; no single fill rule fits. `PaddedBlock.unpad_data` still assumes
-  zero padding.
+  content; no single fill rule fits. `PaddedBlock.unpad_data` now ignores
+  trailing fill; `DataBlock.pad` still writes canonical `0x00` fill.
 - `token` naive decode stops at 16 bytes (`...Hello worl`), but the bytes
   `64 21 22 00 00 00` complete `d!"` and the line terminator before the
   `0x0a` fill. The readable tokenized line plus terminators is 22 bytes and
@@ -556,10 +562,10 @@ BASIC cassette names are at most 8 characters, so `protected` is saved as
 
 ### Encode is still single-record
 
-`DataBlock.pad()` writes `len + 1`; a 255-byte record would need byte 256, so
-`encode` cannot yet produce `full`/`full+1`/`multi` shapes even after decode
-works. `CasFile.from_txt` also builds one record, and `.txt` has no chaining
-syntax. The multi-record mapping exists only in the preserved WIP patch
+`DataBlock` now supports 0..255-byte payloads (`0` length byte for a full
+255-byte block), but `CasFile.from_txt` still builds one record and `.txt` has
+no chaining syntax, so `encode` cannot yet produce `full`/`full+1`/`multi`
+shapes. The multi-record mapping exists only in the preserved WIP patch
 (`/tmp/cassio-wip.patch`).
 
 ### Preliminary path to green
@@ -587,8 +593,9 @@ lock fixtures.
 1. Live-box capture defaults: committed `150/5000/15.0` vs the larger values
    that produced clean captures (`idle_ms=10_000`, `timeout_s=30` mentioned);
    confirm from the box before retuning or trusting new captures.
-2. Fill-byte rule for partial/final blocks; do not weaken `unpad_data` until
-   it is explained (strict zero-padding is restored in `38ac444`).
+2. Fill-byte rule — resolved 2026-12-22: `unpad_data` ignores trailing fill
+   (`0` length = 255 bytes, `1` = empty, `n` = `n-1`); `pad` writes canonical
+   `0x00` fill. Captured nonzero fill is not preserved through `.txt`/`encode`.
 3. Header `size`/record-chaining contract, including tokenized length
    semantics; decide whether `CasFile` and `.txt` grow a chained-record form.
 4. Binary multi-chunk framing: implement with tests or document as

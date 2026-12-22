@@ -14,7 +14,7 @@ from .crc import crc16
 
 HEADER_BYTES = 17
 DATA_BYTES = 256
-MAX_DATA_BYTES = 254
+MAX_DATA_BYTES = 255
 WIRE_BYTES = 259
 SYNC_BYTE = 0x16
 _HEX_DIGITS = frozenset("0123456789abcdefABCDEF")
@@ -60,8 +60,9 @@ class DataBlock:
             )
 
     def pad(self) -> PaddedBlock:
-        """Prepend len+1, pad with 0x00 to 256 bytes, return PaddedBlock."""
-        payload = bytes([len(self.data) + 1]) + self.data
+        """Prepend len+1 (0 for a full 255-byte block), pad with 0x00."""
+        length = 0 if len(self.data) == MAX_DATA_BYTES else len(self.data) + 1
+        payload = bytes([length]) + self.data
         padded = payload + b"\x00" * (DATA_BYTES - len(payload))
         return PaddedBlock(bytes([SYNC_BYTE]) + padded + crc16(padded))
 
@@ -99,17 +100,10 @@ class PaddedBlock:
         return HeaderBlock(self.wire[1:1 + HEADER_BYTES])
 
     def unpad_data(self) -> DataBlock:
-        """Validate data length/padding and return the DataBlock."""
+        """Read the length byte and return the DataBlock; fill bytes are ignored."""
         length = self.wire[1]
-        if length == 0:
-            raise ValueError("data length byte must be at least 1")
-
-        payload_size = length - 1
-        payload = self.wire[2:2 + payload_size]
-        padding = self.wire[2 + payload_size:1 + DATA_BYTES]
-        if any(padding):
-            raise ValueError("data padding must be all 0x00")
-        return DataBlock(payload)
+        payload_size = MAX_DATA_BYTES if length == 0 else length - 1
+        return DataBlock(self.wire[2:2 + payload_size])
 
     @classmethod
     def from_hex(cls, line: str) -> PaddedBlock:
