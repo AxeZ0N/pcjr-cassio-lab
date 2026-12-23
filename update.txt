@@ -21,8 +21,10 @@ token.raw: content == ascii.raw, Unintelligible, padded with 0xa, size bytes pre
 Expected content:
 ascii.raw: content = '10 PRINT "Hello world!"\r'
 full*.raw: content == fixtures/full*/full*.bas.
-binary.raw: content == Took a "screenshot" of the first 0x1000 bytes of the
-screen buffer.
+binary.raw: content == literal 0x1000-byte snapshot of the live screen buffer
+at capture time. Color 16K screen memory starts at &HB800; monochrome 4K
+starts at &HB000. Bytes vary with what is on screen, so payload equality is
+not expected across captures unless the screen is prepared identically.
 empty.raw: content was literally an empty program, i.e. LIST\n returns: ''
 
 cassio inspect fixture/empty/empty.raw shows the excess idle time, 100k uS.
@@ -39,7 +41,7 @@ full*.raw family: Pre-triage, had strange extra bit after CRC. Post-triage,
 all expected. Full-2 is two blocks, full-1, full, and full+1 were all 3
 blocks.
 
-binary.raw: used new --payload $'def seg= &hb860\nbsave "BINARY", 0, &h1000'.
+binary.raw: used new --payload $'def seg= &hb800\nbsave "BINARY", 0, &h1000'.
 Mystery bit showed up again, even after I adjusted idle_ms and timeout_s - the
 recipie that fixed the full* family.
 
@@ -148,7 +150,7 @@ reopen fixture contracts one at a time (fill byte, header size/tokenized
 length, binary chunks). The WIP patch is preserved, not applied.
 
 Recommended Implementation Order:
-- [ ] 1. Live-box capture pre-check: confirm transport defaults
+- [x] 1. Live-box capture pre-check: confirm transport defaults
   (glitch_us=150, idle_ms=5000, timeout_s=15.0, mode ", A" vs larger worked
   values) and recreate the extra-bit-after-CRC / stray-pulse / binary issue
   before trusting or recapturing fixtures.
@@ -157,13 +159,21 @@ Recommended Implementation Order:
   (`..., 505, 320` us after 60 one-halves); `ascii` calibration clean. Malformed
   trailer tails are now ignored with a `RuntimeWarning` naming block/offset
   (`544c3aa`); `fullb2` unframes to the clean full `.hex` hash. Binary
-  multi-chunk issue still not recaptured.
+  multi-chunk capture was subsequently reproduced and characterized below.
+  Unresolved (not blocking step 1): root cause and reproduction conditions of
+  the intermittent trailer-edge artifact remain unknown (leading extra 0 bit in
+  1/5 binary recaptures, trailing malformed tail in `fullb2`, none in
+  `binre1..4`). Keep treating it as a capture-layer anomaly; do not globally
+  loosen trailer checks.
   Research notes 2026-12-22 (binary multi-chunk, do not re-derive):
   - `fixtures/binary/binary.raw` has 2 gap-delimited frames. Frame 0 is a normal
     1-chunk header frame (`BINARY`, type `0x01` MEMORY, size `0x1000` = 4096,
-    load_offset 0, reserved 0). Captured `load_seg` is `0xB806`; untracked
-    `fixtures/binary/source.bas` says `def seg= &hb860` — resolve provenance
-    mismatch before locking.
+    load_offset 0, reserved 0). Captured `load_seg` is `0xB806`; corrected
+    `fixtures/binary/source.bas` says `def seg= &hb800` — old capture's
+    provenance remains unresolved. `binary-recheck.raw` carries `0xB800`,
+    matching the corrected source. Screen memory bases: color 16K at `&HB800`,
+    monochrome 4K at `&HB000`; payload bytes are a literal screen snapshot and
+    vary with display contents.
   - Frame 1: leader 4097 halves, sync bit `00`, **one** sync byte `0x16`, then
     **16 consecutive `(256 raw data + 2 CRC)` chunks** (4128 bytes, all 16 CRCs
     valid), trailer. Post-sync bytes = 1 + 16*258 = 4129; payload = 16*256 =
@@ -191,11 +201,29 @@ Recommended Implementation Order:
     filter (would prune real 250 us zero halves).
   - Duration is ~34.3 s total (~23.5 s data frame); expected for 4096 B at
     cassette bit rate, separate from step 9 speed work.
-  - Proposed scratch recapture (A defaults): `uv run -m cassio save --payload
-    $'def seg= &hb860\nbsave "BINARY", 0, &h1000' --raw /tmp/binary.recheck.raw
+  - Scratch recapture (A defaults): `uv run -m cassio save --payload
+    $'def seg= &hb800\nbsave "BINARY", 0, &h1000' --raw /tmp/binary.recheck.raw
     -o /tmp/binary.recheck.hex --glitch-us 150 --idle-ms 5000 --timeout-s 15.0`
     (include trailing Enter as needed); check 2 frames, 16 chunks/all CRCs,
     trailer first halves, and header `load_seg`.
+  - 2026-12-22 `a_b_tests/binary-recheck.raw`: same 2-frame / 16-chunk
+    structure, all 16 CRCs valid, header `load_seg` `0xB800` (matches corrected
+    source), payload 4096 B but different bytes from `binary.raw` (as expected
+    for live screen contents). Trailer is now 62 halves: two valid zero-class
+    halves (`255, 240` us = one extra 0 bit) before a complete 60-one trailer.
+    So it still fails the strict first-60 check, but unlike `binary.raw` a full
+    clean 60-one trailer remains after the anomaly. `a_b_tests/fullb2.raw`'s
+    malformed tail is at the opposite end (after the 60 ones). `unframe` still
+    fails `DecodeError: non-one half in trailer` (N=1 plus leading zero bit).
+  - 2026-12-22 `a_b_tests/binre1..4.raw`: four recaptures with identical screen
+    contents (all four frame-1 payloads byte-identical, SHA-256 `a51c6e92…`).
+    All four are structurally clean: two frames `[8303, 70223]`, header
+    `B800`, all 16 CRCs valid, and canonical 60-one trailers on both frames
+    (no zero halves / no extra bit). The leading extra 0 bit did not reproduce
+    in 4/4 repeats (1 occurrence in 5 captures including `binary-recheck`).
+    `unframe` still fails with `non-one half in trailer` solely because the N=1
+    decoder treats the remaining chunks as trailer; the trailer itself is
+    clean. Candidate trusted binary evidence once multi-chunk framing lands.
 - [x] 2. `save` cleanup: optional NAME, `--mode A|P|token`, `--payload` as a
   complete command, explicit/derived `--raw`, raw-path reporting, stdout
   conflict check. (8d4ec1b)

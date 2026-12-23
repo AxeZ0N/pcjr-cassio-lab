@@ -1,2 +1,2 @@
-10 PRINT "BOUNDARY THE QUICK BROWN FOX JUMPS OVER THE LAZY DOG THE QUICK BROWN FOX JUMPS OVER THE LAZY DOG THE QUICK BROWN FOX"
-20 PRINT "255 THE QUICK BROWN FOX JUMPS OVER THE LAZY DOG THE QUICK BROWN FOX JUMPS OVER THE LAZY DOG THE QUICK BROWN FOX JUM"
+10 PRINT "FULL-1 TOTAL 255B = HDR+255+EMPTY: Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor in"
+20 PRINT "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna"

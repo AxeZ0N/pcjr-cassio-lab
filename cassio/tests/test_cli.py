@@ -227,7 +227,7 @@ class SaveCliTests(unittest.TestCase):
         with (GOLDEN / "hi.raw").open(encoding="ascii") as stream:
             ticks = raw.read_raw(stream)
         transport = FakeTransport(ticks=ticks)
-        payload = 'def seg= &hb860\nbsave "BINARY", 0, &h1000'
+        payload = 'def seg= &hb800\nbsave "BINARY", 0, &h1000'
         with tempfile.TemporaryDirectory() as directory:
             outfile = Path(directory, "hi.hex")
             argv = [

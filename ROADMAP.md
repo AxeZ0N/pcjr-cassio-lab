@@ -60,7 +60,12 @@ a time.
 | `full` | 256 data bytes | `SAVE "FULL", A` |
 | `full+1` | 257 data bytes | `SAVE "FULL+1", A` |
 | `multi` | 750 data bytes | `SAVE "MULTI", A` |
-| `binary` | first 0x1000 screen bytes | `--payload $'def seg= &hb860\nbsave "BINARY", 0, &h1000'` |
+| `binary` | first 0x1000 bytes of the live screen buffer | `--payload $'def seg= &hb800\nbsave "BINARY", 0, &h1000'` |
+
+`binary` reads screen memory directly: the color 16K buffer starts at `&HB800`
+and the monochrome 4K buffer at `&HB000`. The captured payload is a literal
+snapshot of what is on the screen at capture time, so its bytes can differ
+between captures even when the command and framing are unchanged.
 
 Each capture produces `.raw`, clean `.txt`, and `.hex` under
 `fixtures/<name>/` as `<name>.{raw,txt,hex}`, plus a row in

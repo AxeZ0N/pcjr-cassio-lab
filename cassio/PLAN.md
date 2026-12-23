@@ -566,8 +566,14 @@ BASIC cassette names are at most 8 characters, so `protected` is saved as
   consecutive `(256 data + 2 CRC)` chunks, all CRCs valid. `_decode_block`
   handles one chunk per frame and fails on the rest with
   `DecodeError: non-one half in trailer`. It came from
-  `--payload $'def seg= &hb860\nbsave "BINARY", 0, &h1000'` (first 0x1000
-  bytes of the screen buffer); "Don't trust binary" means "format not
+  `--payload $'def seg= &hb800\nbsave "BINARY", 0, &h1000'` (first 0x1000
+  bytes of the live screen buffer). The color 16K screen buffer starts at
+  `&HB800`; the monochrome 4K buffer starts at `&HB000`. The payload is a
+  literal transcription of what is on screen at capture time, so byte content
+  varies between captures; compare framing, size, and CRCs rather than payload
+  equality. The original `binary.raw` header has load segment `0xB806` while
+  the corrected source and `binary-recheck.raw` have `0xB800`; the old value's
+  provenance remains unresolved. "Don't trust binary" means "format not
   understood", not "capture is dirty".
 - `multi` payload is byte-identical to `multi.bas` (LF -> CR). `full` and
   `full+1` differ from their sources only at offset 140; `full-1` matches.

@@ -1,2 +1,2 @@
-def seg= &hb860
+def seg= &hb800
 bsave "BINARY", 0, &h1000
