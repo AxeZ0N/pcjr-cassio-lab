@@ -158,6 +158,44 @@ Recommended Implementation Order:
   trailer tails are now ignored with a `RuntimeWarning` naming block/offset
   (`544c3aa`); `fullb2` unframes to the clean full `.hex` hash. Binary
   multi-chunk issue still not recaptured.
+  Research notes 2026-12-22 (binary multi-chunk, do not re-derive):
+  - `fixtures/binary/binary.raw` has 2 gap-delimited frames. Frame 0 is a normal
+    1-chunk header frame (`BINARY`, type `0x01` MEMORY, size `0x1000` = 4096,
+    load_offset 0, reserved 0). Captured `load_seg` is `0xB806`; untracked
+    `fixtures/binary/source.bas` says `def seg= &hb860` — resolve provenance
+    mismatch before locking.
+  - Frame 1: leader 4097 halves, sync bit `00`, **one** sync byte `0x16`, then
+    **16 consecutive `(256 raw data + 2 CRC)` chunks** (4128 bytes, all 16 CRCs
+    valid), trailer. Post-sync bytes = 1 + 16*258 = 4129; payload = 16*256 =
+    4096, matching header size and screen-buffer bytes (`20 07` / `20 0f`).
+    No per-chunk length byte and no repeated `0x16`; chunks are raw memory.
+  - This is legitimate BIOS behavior, not data corruption:
+    `docs/cassette-io-report.md` §4.4/§5.3/§5.4 gives `[256 data + 2 CRC] × N`
+    per `WRITE_BLOCK` call; BSAVE calls once with CX=4096 -> N=16, while ASCII
+    calls per record -> N=1. Last-chunk padding repeats the last byte per docs
+    (not observed here; 4096 is an exact multiple).
+  - Current `framing.py` assumes N=1 (`PaddedBlock` = one `0x16 + 256 + CRC`
+    per frame); `unframe` fails `DecodeError: non-one half in trailer`.
+    Step 7 needs decode of 1..N chunks plus encode/load grouping (one
+    leader/sync/trailer around all chunks, not 16 frames). `.txt` is ASCII-only;
+    binary needs `.cas`/`.bin` (step 8).
+  - Trailer anomaly in `binary.raw`: after the 16 chunks, 60 halves =
+    `260 us` zero-class half at trailer offset **0**, then 59 one-halves. So
+    dropping it leaves only 59 one-halves and strict DEC-04 first-60 check still
+    fails after multi-chunk support. Compare `a_b_tests/fullb2.raw` seg 1:
+    **61 one-halves then `505, 320`**; bad `320 us` at trailer offset **61**
+    (not 260). Both are isolated single ~zero-class halves at trailer edges;
+    commit `544c3aa` only tolerates malformed **tail** after 60 one-halves, not
+    a leading malformed half. Re-emphasizes step 1 recapture to separate format
+    from intermittent trailer-edge artifact; do not globally raise glitch
+    filter (would prune real 250 us zero halves).
+  - Duration is ~34.3 s total (~23.5 s data frame); expected for 4096 B at
+    cassette bit rate, separate from step 9 speed work.
+  - Proposed scratch recapture (A defaults): `uv run -m cassio save --payload
+    $'def seg= &hb860\nbsave "BINARY", 0, &h1000' --raw /tmp/binary.recheck.raw
+    -o /tmp/binary.recheck.hex --glitch-us 150 --idle-ms 5000 --timeout-s 15.0`
+    (include trailing Enter as needed); check 2 frames, 16 chunks/all CRCs,
+    trailer first halves, and header `load_seg`.
 - [x] 2. `save` cleanup: optional NAME, `--mode A|P|token`, `--payload` as a
   complete command, explicit/derived `--raw`, raw-path reporting, stdout
   conflict check. (8d4ec1b)
